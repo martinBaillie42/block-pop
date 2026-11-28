@@ -2,8 +2,8 @@
 // API (no sound files), so it works offline and adds nothing to download.
 //
 // iPhone rules this file works around:
-// - Audio can only start inside a tap (finger lifted, not finger down), so
-//   unlock() is called on every touch and only creates the audio there.
+// - Audio can only start inside a tap. Only a real click counts for sure (a
+//   drag doesn't), so the game shows a "tap to play" screen until it starts.
 // - iOS can suspend or "interrupt" audio (calls, switching apps); the next
 //   tap resumes it.
 // - The Ring/Silent switch mutes the game, like other games on the phone.
@@ -197,10 +197,6 @@ let audio = null;
 let muted = false;
 try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* no storage: sound on */ }
 
-// When a wake-up was last tried inside a touch iPhone accepts, so a context
-// that still hasn't started by the next touch can be thrown away.
-let lastWakeTry = 0;
-
 // Names of the last sounds played, for the automated tests.
 export const played = [];
 
@@ -228,15 +224,13 @@ function playSilence(ctx) {
   } catch { /* ignore */ }
 }
 
-// Call from inside every touch. `allowed` is true for the events iPhone lets
-// start audio (finger lifted, click, key press); finger-down events also call
-// this but can only nudge an already-unlocked context.
+// Call from inside every touch. `allowed` is true for the events that may be
+// allowed to start audio (click, key press, finger lifted); finger-down
+// events also call this but can only nudge an already-started context.
 //
-// The first touch in the game is usually a drag, which starts on finger-down,
-// where iPhone refuses to start audio. So the audio context is only created
-// on an allowed event, and if one still hasn't started by the next allowed
-// event, it's replaced: iOS can leave a context stuck "suspended" for good,
-// most often just after a home-screen app opens.
+// On iPhone only a real click reliably counts: a finger lifting off the game
+// board after a drag does not, and dragging is all the game itself asks for.
+// So the start screen (main.js) asks for one tap whenever needsTap() is true.
 export function unlock(allowed = true) {
   if (muted) return;
   if (!audio) {
@@ -246,20 +240,14 @@ export function unlock(allowed = true) {
   }
   const ctx = audio.ctx;
   if (ctx.state === 'running') return;
-  if (!allowed) {
-    ctx.resume().catch(() => {});
-    return;
-  }
-  const now = performance.now();
-  if (lastWakeTry && now - lastWakeTry > 1000) {
-    ctx.close().catch(() => {});
-    audio = makeAudio();
-    if (!audio) return;
-  }
-  lastWakeTry = now;
-  const fresh = audio.ctx;
-  fresh.resume().then(() => { if (fresh.state === 'running') lastWakeTry = 0; }).catch(() => {});
-  playSilence(fresh);
+  ctx.resume().catch(() => {});
+  if (allowed) playSilence(ctx);
+}
+
+// True when sound is on but not playing yet, so a tap is needed to start it.
+export function needsTap() {
+  if (muted || !(window.AudioContext || window.webkitAudioContext)) return false;
+  return !audio || audio.ctx.state !== 'running';
 }
 
 export function play(name, opts, delay = 0) {

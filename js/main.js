@@ -540,7 +540,7 @@ function updateTarget(now = performance.now()) {
   drag.target = canPlace(state.board, shape, row, col) ? { row, col } : null;
 }
 
-const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden;
+const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden || !el('start').hidden;
 
 canvas.addEventListener('pointerdown', (e) => {
   if (drag || state.gameOver || !e.isPrimary || overlayOpen()) return;
@@ -800,6 +800,25 @@ soundButton.addEventListener('click', () => {
 showSoundButton();
 for (const id of ['restart', 'confirm-no']) el(id).addEventListener('click', () => sound.play('tap'));
 
+// iPhone only starts sound after a real tap, and dragging pieces doesn't
+// count. So when sound is on but not playing (just opened, or iOS paused it
+// while the app was in the background) a start screen asks for one tap.
+// Tapping anywhere on it starts the sound and carries on with the game.
+const startScreen = el('start');
+function askForTapIfNeeded() {
+  if (!sound.needsTap() || drag || !el('gameover').hidden || !el('confirm').hidden) return;
+  startScreen.hidden = false;
+}
+startScreen.addEventListener('click', () => {
+  startScreen.hidden = true;
+  sound.unlock(true);
+  sound.play('deal');
+});
+document.addEventListener('visibilitychange', () => {
+  // Give iOS a moment to resume the sound by itself first.
+  if (document.visibilityState === 'visible') setTimeout(askForTapIfNeeded, 600);
+});
+
 // ---------- start ----------
 function relayout() {
   layout();
@@ -816,6 +835,7 @@ document.addEventListener('visibilitychange', () => {
 
 relayout();
 if (state.gameOver) showGameOver();
+askForTapIfNeeded();
 
 // Hook used by the automated browser tests.
 window.blockPop = {
