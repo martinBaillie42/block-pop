@@ -3,7 +3,7 @@
 //
 // RELEASE CHECKLIST: change VERSION whenever any file in ASSETS changes.
 // A new VERSION is what makes phones notice the update.
-const VERSION = '2026-11-28.10';
+const VERSION = '2026-11-28.11';
 const CACHE = `block-pop-${VERSION}`;
 const ASSETS = [
   './',
@@ -11,6 +11,7 @@ const ASSETS = [
   './style.css',
   './js/main.js',
   './js/logic.js',
+  './js/sound.js',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
