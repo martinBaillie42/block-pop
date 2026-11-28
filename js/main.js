@@ -778,9 +778,13 @@ el('confirm-yes').addEventListener('click', startNewGame);
 el('confirm-no').addEventListener('click', () => { el('confirm').hidden = true; });
 
 // ---------- sound ----------
-// iOS only lets audio start inside a tap, so every touch unlocks it.
-for (const type of ['pointerdown', 'touchend', 'click']) {
-  document.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+// iOS only lets audio start when a finger lifts (or on a click or key press),
+// not when it goes down, so every touch tries to wake the audio up.
+for (const type of ['touchend', 'pointerup', 'click', 'keydown']) {
+  document.addEventListener(type, () => sound.unlock(true), { capture: true, passive: true });
+}
+for (const type of ['touchstart', 'pointerdown']) {
+  document.addEventListener(type, () => sound.unlock(false), { capture: true, passive: true });
 }
 const soundButton = el('sound');
 function showSoundButton() {
