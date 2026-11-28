@@ -154,8 +154,8 @@ function pickShape(rng) {
 
 // True if every shape in `shapes` can be placed, in some order, on `board`
 // (line clears included). Gives up and answers true after `budget` placements
-// to keep dealing fast; that only happens on open boards where it is very
-// likely true anyway.
+// to keep dealing fast, so callers should first check that each shape fits
+// somewhere on its own (dealTray does).
 export function canPlaceAll(board, shapes, budget = { left: 4000 }) {
   if (shapes.length === 0) return true;
   const tried = new Set();
@@ -192,6 +192,9 @@ export function dealTray(board, rng = Math.random) {
   for (let attempt = 0; attempt < 40 && remaining > 0; attempt++) {
     const shapes = [pickShape(rng), pickShape(rng), pickShape(rng)];
     if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) continue;
+    // Cheap check first. canPlaceAll answers true when its budget runs out, so
+    // without this a piece that fits nowhere could slip into the tray.
+    if (!shapes.every((s) => fitsAnywhere(board, s))) continue;
     const allowed = Math.min(ATTEMPT_BUDGET, remaining);
     const budget = { left: allowed };
     const ok = canPlaceAll(board, shapes, budget);

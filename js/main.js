@@ -72,13 +72,19 @@ let gameOverTimer = 0;
 function layout() {
   const rect = canvas.getBoundingClientRect();
   const w = Math.max(1, rect.width);
-  const h = Math.max(1, rect.height);
+  let h = Math.max(1, rect.height);
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const gutter = 16;
+  // The update banner is fixed over the bottom of the screen; keep the tray
+  // clear of it while it is showing.
+  const banner = document.getElementById('update');
+  const reserve = banner && !banner.hidden ? banner.offsetHeight + 16 : 0;
+  const fullH = h;
+  h = Math.max(1, h - reserve);
   const cell = Math.floor(Math.min((w - gutter * 2) / SIZE, (h * 0.66) / SIZE, 64));
   const boardSize = cell * SIZE;
   const slotW = (w - gutter * 2) / 3;
@@ -90,7 +96,7 @@ function layout() {
   const total = boardSize + gap + trayH;
   const top = Math.max(8, (h - total) * 0.45);
   L = {
-    w, h, cell, boardSize, slotW, trayCell, trayH,
+    w, h: fullH, cell, boardSize, slotW, trayCell, trayH,
     boardX: Math.round((w - boardSize) / 2),
     boardY: Math.round(top),
     trayY: Math.round(top + boardSize + gap),
@@ -517,6 +523,9 @@ el('confirm-no').addEventListener('click', () => { el('confirm').hidden = true; 
 // ---------- start ----------
 function relayout() {
   layout();
+  // Effects hold pixel positions from the old layout; drop them rather than
+  // draw them in the wrong place.
+  animations = animations.filter((a) => a.type === 'place');
   requestRender();
 }
 window.addEventListener('resize', relayout);
@@ -545,7 +554,10 @@ if ('serviceWorker' in navigator) {
   const readyText = updateButton.textContent;
   let updateTimer = 0;
   const offerUpdate = (reg) => {
-    updateButton.hidden = false;
+    if (updateButton.hidden) {
+      updateButton.hidden = false;
+      relayout();
+    }
     updateButton.onclick = () => {
       // Ask whichever version is waiting *now*; an older one may have been replaced.
       const worker = reg.waiting;
