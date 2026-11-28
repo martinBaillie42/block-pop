@@ -35,3 +35,52 @@
   - It needs a one-off link to GitHub.
   - It's a good fallback if private code or preview links become important.
 - **Netlify:** Rejected. The free plan allows about 20 production deploys a month (300 credits, 15 per deploy), and sites pause when the credits run out.
+
+## Scoring
+- **Date:** 2026-11-28
+- **Decision:**
+  - **1 point per block placed** (a 2×2 square is 4 points).
+  - **Lines:** `20 × lines² × streak`. One line is 20, two at once is 80, three is 180, four is 320. Rows and columns count the same.
+  - **Streak (combo):** goes up by 1 on every placement that clears at least one line and multiplies the line points (streak 1 = ×1, streak 2 = ×2, ...). It resets only after **3 placements in a row with no clear**.
+  - **All clear:** +300 bonus when a move empties the whole board.
+- **Why:**
+  - Squaring the line count makes multi-line clears clearly worth setting up, which the spec asks for.
+  - A strict "clear on every single placement" streak is very hard to keep going, especially for a child. Allowing up to two misses (roughly one tray's worth of setting up) keeps combos achievable while still rewarding steady clearing.
+  - Block points are small so lines and streaks are where big scores come from.
+- **Tuning:** the numbers live at the top of `js/logic.js`.
+
+## Piece dealing
+- **Date:** 2026-11-28
+- **Decision:**
+  - 35 shapes (each orientation is its own shape since there's no rotation): single, bars of 2–5, 2×2 and 3×3 squares, small and large corners, L, T and S/Z shapes.
+  - Each shape has a weight; small and simple shapes (2×2, short bars, single) come up more often than 3×3 squares, 5-long bars and awkward shapes.
+  - **Fair deals:** a new tray of three is only dealt if all three pieces can be placed on the current board in *some* order (line clears included). Up to 40 random trays are tried; if none works (very crowded board), each piece is at least one that fits somewhere on its own. A tray of three identical shapes is rerolled.
+  - Each piece gets a random colour from seven. Colour is only decoration.
+- **Why:** the game should only end because of the player's choices (placement order, leaving gaps), never because of an impossible deal. That feels fair to a child, and the player still has to find the order that works.
+- **Deferred:** a difficulty ramp (harder shapes as the score rises). Revisit after playtesting.
+
+## Visuals and feel
+- **Date:** 2026-11-28
+- **Decision:**
+  - Original look: lavender-to-sky-blue background, a translucent purple board, and rounded glossy "candy" blocks in seven bright colours. One HTML canvas draws the board and tray; the score, buttons and pop-ups are plain HTML.
+  - Dragging: touch a piece in the tray and drag it. On touch, the piece floats **above the finger** so it isn't hidden; a faint "ghost" shows where it will land, and lines that would clear light up in the piece's colour.
+  - Feedback: blocks pop and sparkle when lines clear, points float up, and "Nice!", "Great!", "Amazing!", "All clear!" and "Combo ×N" messages appear. Animations are toned down if the phone has Reduce Motion on.
+  - Pieces in the tray that can't fit anywhere are greyed out, as a hint.
+  - No sound yet (deferred). iPhone Safari has no vibration API, so no haptics.
+- **Why:** big, bright, rounded shapes are easy for a child to see and grab; the ghost and line highlight make it clear what will happen before letting go.
+
+## Saving
+- **Date:** 2026-11-28
+- **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. The restart button asks before throwing away a game with points.
+
+## Offline and updates
+- **Date:** 2026-11-28
+- **Decision:**
+  - A service worker (`sw.js`) caches every file of the game, so it starts instantly and works with no signal.
+  - When a new version is deployed, the installed copy downloads it in the background (checked when the app comes back to the foreground and every 30 minutes) and shows **"A new version is ready. Tap to update."** Tapping it reloads onto the new version; the game in progress is kept.
+  - It never updates in the middle of a game without asking.
+- **Release rule:** change `VERSION` at the top of `sw.js` in any push that changes the game's files, otherwise installed copies won't notice the update.
+
+## Testing
+- **Date:** 2026-11-28
+- **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start and the update banner. Run both before pushing.

@@ -1,0 +1,184 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SIZE, SHAPES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
+  dealTray, newGame, playMove, trayFits, isValidState,
+} from '../js/logic.js';
+
+// Small seeded RNG so tests are repeatable.
+function rng(seed = 1) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+const fillRow = (b, r, except = -1) => { for (let c = 0; c < SIZE; c++) if (c !== except) b[r * SIZE + c] = 1; };
+const fillCol = (b, c, except = -1) => { for (let r = 0; r < SIZE; r++) if (r !== except) b[r * SIZE + c] = 1; };
+
+test('shapes are well formed', () => {
+  for (const s of Object.values(SHAPES)) {
+    assert.ok(s.cells.length >= 1 && s.cells.length <= 9, s.id);
+    for (const [r, c] of s.cells) assert.ok(r < s.height && c < s.width, s.id);
+  }
+  assert.equal(SHAPES.sq3.cells.length, 9);
+  assert.equal(SHAPES.bar5h.width, 5);
+});
+
+test('canPlace respects edges and filled cells', () => {
+  const b = createBoard();
+  assert.ok(canPlace(b, SHAPES.bar5h, 0, 3));
+  assert.ok(!canPlace(b, SHAPES.bar5h, 0, 4));
+  assert.ok(!canPlace(b, SHAPES.dot, -1, 0));
+  b[0] = 1;
+  assert.ok(!canPlace(b, SHAPES.sq2, 0, 0));
+  assert.ok(canPlace(b, SHAPES.c3d, 0, 0)); // '.#' / '##' leaves top-left empty
+});
+
+test('a full row clears', () => {
+  const b = createBoard();
+  fillRow(b, 7, 3);
+  const res = placeAndClear(b, SHAPES.dot, 7, 3, 2);
+  assert.deepEqual(res.rows, [7]);
+  assert.equal(res.lines, 1);
+  assert.equal(res.cleared.length, 8);
+  assert.ok(b.every((v) => v === 0));
+});
+
+test('a row and column clear together without double-counting the shared cell', () => {
+  const b = createBoard();
+  fillRow(b, 2, 5);
+  fillCol(b, 5, 2);
+  const res = placeAndClear(b, SHAPES.dot, 2, 5);
+  assert.deepEqual(res.rows, [2]);
+  assert.deepEqual(res.cols, [5]);
+  assert.equal(res.lines, 2);
+  assert.equal(res.cleared.length, 15);
+});
+
+test('scoring', () => {
+  assert.equal(scoreMove(4, 0, 0, false), 4);
+  assert.equal(scoreMove(3, 1, 1, false), 3 + 20);
+  assert.equal(scoreMove(3, 2, 1, false), 3 + 80);
+  assert.equal(scoreMove(3, 1, 3, false), 3 + 60);
+  assert.equal(scoreMove(1, 1, 1, true), 1 + 20 + 300);
+});
+
+test('streak grows on back-to-back clears and survives two misses', () => {
+  const state = newGame(rng(5));
+  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }];
+  fillRow(state.board, 0, 0);
+  fillRow(state.board, 1, 0);
+  let m = playMove(state, 0, 0, 0);
+  assert.equal(m.streak, 1);
+  assert.equal(m.points, 1 + 20);
+  m = playMove(state, 1, 1, 0);
+  assert.equal(m.streak, 2);
+  assert.equal(m.points, 1 + 40 + 300); // board now empty
+  assert.ok(m.boardCleared);
+  assert.ok(!m.dealt); // one piece still in the tray
+  assert.equal(state.score, 21 + 341);
+});
+
+test('streak resets after three placements without a clear', () => {
+  const state = newGame(rng(7));
+  state.streak = 4;
+  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }];
+  playMove(state, 0, 4, 4);
+  playMove(state, 1, 4, 5);
+  assert.equal(state.streak, 4);
+  playMove(state, 2, 4, 6);
+  assert.equal(state.streak, 0);
+});
+
+test('illegal moves are rejected and leave state alone', () => {
+  const state = newGame(rng(2));
+  const before = JSON.stringify(state);
+  assert.equal(playMove(state, 0, 7, 7 + 1), null);
+  state.tray[1] = null;
+  assert.equal(playMove(state, 1, 0, 0), null);
+  state.tray[1] = JSON.parse(before).tray[1];
+  assert.equal(JSON.stringify(state), before);
+});
+
+test('canPlaceAll finds an order that works', () => {
+  // Row 0 empty; the rest is full apart from scattered single holes, one or
+  // more in every row and column. A 1x5 bar and a 1x3 bar complete row 0;
+  // the 1x4 bar only fits once that row has cleared.
+  const b = new Array(SIZE * SIZE).fill(1);
+  for (let c = 0; c < SIZE; c++) b[c] = 0;
+  b[1 * SIZE + 0] = 0;
+  b[1 * SIZE + 7] = 0;
+  for (let r = 2; r < SIZE; r++) b[r * SIZE + r - 1] = 0;
+  assert.ok(canPlaceAll(b, [SHAPES.bar5h, SHAPES.bar3h, SHAPES.bar4h]));
+  assert.ok(!canPlaceAll(b, [SHAPES.bar5h, SHAPES.bar5h]));
+});
+
+test('dealt trays on an empty board can always all be placed', () => {
+  const r = rng(11);
+  for (let i = 0; i < 200; i++) {
+    const tray = dealTray(createBoard(), r);
+    assert.equal(tray.length, 3);
+    assert.ok(canPlaceAll(createBoard(), tray.map((t) => SHAPES[t.shape])));
+  }
+});
+
+test('dealt trays fit on a crowded board when possible', () => {
+  const r = rng(3);
+  const b = new Array(SIZE * SIZE).fill(1);
+  // leave a 2x2 hole and a separate single cell
+  for (const i of [0, 1, 8, 9, 63]) b[i] = 0;
+  for (let i = 0; i < 50; i++) {
+    const tray = dealTray(b, r);
+    assert.ok(canPlaceAll(b, tray.map((t) => SHAPES[t.shape])), tray.map((t) => t.shape).join());
+  }
+});
+
+test('game over when nothing in the tray fits', () => {
+  const state = newGame(rng(4));
+  // Full board except the diagonal, so no line is complete yet.
+  state.board = new Array(SIZE * SIZE).fill(1);
+  for (let i = 0; i < SIZE; i++) state.board[i * SIZE + i] = 0;
+  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'sq3', color: 1 }, { shape: 'sq3', color: 1 }];
+  const m = playMove(state, 0, 0, 0);
+  assert.ok(m);
+  assert.ok(m.gameOver);
+  assert.equal(m.lines, 2); // row 0 and column 0
+  assert.deepEqual(trayFits(state), [false, false, false]);
+});
+
+test('random games play to completion and stay consistent', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const r = rng(seed);
+    const state = newGame(r);
+    let moves = 0;
+    while (!state.gameOver && moves < 3000) {
+      const options = [];
+      state.tray.forEach((t, i) => {
+        if (!t) return;
+        const s = SHAPES[t.shape];
+        for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
+          if (canPlace(state.board, s, row, col)) options.push([i, row, col]);
+        }
+      });
+      assert.ok(options.length > 0, 'not game over but no move available');
+      const [i, row, col] = options[Math.floor(r() * options.length)];
+      const before = state.score;
+      const m = playMove(state, i, row, col, r);
+      assert.ok(m);
+      assert.equal(state.score, before + m.points);
+      assert.ok(isValidState(JSON.parse(JSON.stringify(state))));
+      moves++;
+    }
+    assert.ok(state.gameOver, `seed ${seed} never ended`);
+  }
+});
+
+test('isValidState rejects junk', () => {
+  assert.ok(!isValidState(null));
+  assert.ok(!isValidState({ board: [], tray: [] }));
+  const s = newGame(rng(1));
+  assert.ok(isValidState(s));
+  assert.ok(!isValidState({ ...s, tray: [{ shape: 'nope', color: 1 }, null, null] }));
+});

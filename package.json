@@ -1,0 +1,10 @@
+{
+  "name": "block-pop",
+  "private": true,
+  "type": "module",
+  "description": "Ad-free block-placing puzzle game. Static files only; package.json exists just to run the tests.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "node tests/e2e.cjs"
+  }
+}

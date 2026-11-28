@@ -1,0 +1,227 @@
+// Browser test: plays Block Pop in headless Chromium at iPhone size.
+// Run: node tests/e2e.cjs   (needs Playwright and python3; serves a temp copy)
+const { chromium, devices } = require('playwright');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const assert = require('assert/strict');
+
+const ROOT = path.join(__dirname, '..');
+const PORT = 8765;
+const URL = `http://localhost:${PORT}/`;
+const SHOTS = process.env.SHOTS_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'blockpop-shots-'));
+
+function copySite(dest) {
+  for (const f of ['index.html', 'style.css', 'sw.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(ROOT, f), path.join(dest, f));
+  for (const d of ['js', 'icons']) fs.cpSync(path.join(ROOT, d), path.join(dest, d), { recursive: true });
+}
+
+async function main() {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), 'blockpop-site-'));
+  copySite(site);
+  const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: site, stdio: 'ignore' });
+  await new Promise((r) => setTimeout(r, 800));
+  const browser = await chromium.launch();
+  const errors = [];
+  try {
+    const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+    const context = await browser.newContext({ ...iphone, hasTouch: true });
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+    await page.goto(URL);
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(SHOTS, '1-start.png') });
+
+    // Screen position (page coords) of a finger that drops tray piece `i` at row/col.
+    const fingerFor = (i, row, col, liftCells) => page.evaluate(([i, row, col, liftCells]) => {
+      const bp = window.blockPop;
+      const L = bp.layout;
+      const SH = { w: 0, h: 0 };
+      const item = bp.state.tray[i];
+      const shapeRows = window.__shapeSize(item.shape);
+      SH.w = shapeRows.w; SH.h = shapeRows.h;
+      const rect = document.getElementById('game').getBoundingClientRect();
+      const start = bp.slotCenter(i);
+      return {
+        start: { x: rect.left + start.x, y: rect.top + start.y },
+        end: {
+          x: rect.left + L.boardX + col * L.cell + (SH.w * L.cell) / 2,
+          y: rect.top + L.boardY + row * L.cell + SH.h * L.cell + liftCells * L.cell,
+        },
+      };
+    }, [i, row, col, liftCells]);
+    await page.evaluate(async () => {
+      const { SHAPES } = await import('./js/logic.js');
+      window.__shapeSize = (id) => ({ w: SHAPES[id].width, h: SHAPES[id].height });
+      window.__logic = await import('./js/logic.js');
+    });
+
+    // Real touch drag through the Chrome DevTools protocol (touch lifts the piece 1.4 cells).
+    const cdp = await context.newCDPSession(page);
+    async function touchDrag(i, row, col) {
+      const { start, end } = await fingerFor(i, row, col, 1.4);
+      const pt = (p) => [{ x: p.x, y: p.y, id: 1 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(start) });
+      for (let k = 1; k <= 8; k++) {
+        const p = { x: start.x + ((end.x - start.x) * k) / 8, y: start.y + ((end.y - start.y) * k) / 8 };
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(p) });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(60);
+    }
+
+    // 1) Set up a nearly full row and complete it by dragging.
+    await page.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      for (let c = 0; c < 8; c++) if (c < 5) s.board[7 * 8 + c] = 2;
+      s.tray = [{ shape: 'bar3h', color: 4 }, { shape: 'sq2', color: 5 }, { shape: 'dot', color: 1 }];
+      s.score = 0; s.streak = 0; s.misses = 0;
+    });
+    await touchDrag(0, 7, 5);
+    let st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.equal(st.tray[0], null, 'piece left the tray');
+    assert.ok(st.board.every((v) => v === 0), 'row cleared, board empty');
+    assert.equal(st.score, 3 + 20 + 300, 'score for 3 blocks + 1 line + all-clear bonus');
+    await page.waitForTimeout(120);
+    await page.screenshot({ path: path.join(SHOTS, '2-clearing.png') });
+
+    // 2) Dropping off the board does nothing.
+    const { start } = await fingerFor(1, 0, 0, 1.4);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 5, y: start.y - 5, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.ok(st.tray[1], 'piece returned to tray');
+
+    // 3) A drag mid-way shows the ghost preview (screenshot only).
+    await page.evaluate(() => {
+      const s = window.blockPop.state;
+      for (let c = 0; c < 6; c++) s.board[3 * 8 + c] = 6;
+    });
+    const mid = await fingerFor(1, 2, 6, 1.4);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...mid.start, id: 1 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...mid.end, id: 1 }] });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOTS, '3-preview.png') });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.ok(st.board.slice(24, 32).every((v) => v === 0), 'row 3 cleared by the 2x2');
+
+    // 4) Play 60 random legal moves by touch and check the state stays sane.
+    for (let n = 0; n < 60; n++) {
+      const move = await page.evaluate(() => {
+        const { SHAPES, canPlace } = window.__logic;
+        const s = window.blockPop.state;
+        if (s.gameOver) return null;
+        const opts = [];
+        s.tray.forEach((t, i) => {
+          if (!t) return;
+          for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (canPlace(s.board, SHAPES[t.shape], r, c)) opts.push([i, r, c]);
+        });
+        return opts[Math.floor(Math.random() * opts.length)];
+      });
+      if (!move) break;
+      const before = await page.evaluate(() => window.blockPop.state.score);
+      await touchDrag(...move);
+      const after = await page.evaluate(() => window.blockPop.state.score);
+      assert.ok(after > before, `move ${n} scored`);
+    }
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: path.join(SHOTS, '4-midgame.png') });
+
+    // 5) The game survives a reload (saved to localStorage).
+    if (await page.evaluate(() => window.blockPop.state.gameOver)) {
+      // Random play boxed itself in; start again and make one move to have something to save.
+      await page.evaluate(() => window.blockPop.newGame());
+      await touchDrag(0, 0, 0);
+    }
+    const saved = await page.evaluate(() => JSON.stringify(window.blockPop.state));
+    await page.reload();
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    const restored = await page.evaluate(() => JSON.stringify(window.blockPop.state));
+    assert.equal(JSON.parse(restored).score, JSON.parse(saved).score, 'score restored');
+    assert.deepEqual(JSON.parse(restored).board, JSON.parse(saved).board, 'board restored');
+
+    // 6) Game over: nothing in the tray fits.
+    await page.evaluate(async () => {
+      window.__logic = await import('./js/logic.js');
+      window.__shapeSize = (id) => ({ w: window.__logic.SHAPES[id].width, h: window.__logic.SHAPES[id].height });
+      const s = window.blockPop.state;
+      s.board.fill(3);
+      for (let i = 0; i < 8; i++) s.board[i * 8 + i] = 0;
+      s.tray = [{ shape: 'dot', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
+      s.gameOver = false;
+    });
+    await touchDrag(0, 0, 0);
+    await page.waitForSelector('#gameover:not([hidden])', { timeout: 3000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(SHOTS, '5-gameover.png') });
+    const best = await page.evaluate(() => Number(localStorage.getItem('blockpop.best')));
+    assert.ok(best > 0, 'best score saved');
+    await page.tap('#play-again');
+    await page.waitForSelector('#gameover', { state: 'hidden' });
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.equal(st.score, 0);
+    assert.equal(st.best, best);
+    assert.equal(await page.textContent('#best'), String(best));
+
+    // 7) Restart button asks first once there is a score.
+    await page.evaluate(() => { window.blockPop.state.score = 50; });
+    await page.tap('#restart');
+    await page.waitForSelector('#confirm:not([hidden])');
+    await page.screenshot({ path: path.join(SHOTS, '6-confirm.png') });
+    await page.tap('#confirm-no');
+    assert.equal(await page.evaluate(() => window.blockPop.state.score), 50);
+
+    // 8) Offline: once the service worker is in control, the game loads with no network.
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.equal(await page.title(), 'Block Pop');
+    await context.setOffline(false);
+
+    // 9) Update flow: deploy a new version, the banner appears, tapping it reloads onto it.
+    const sw = fs.readFileSync(path.join(site, 'sw.js'), 'utf8');
+    fs.writeFileSync(path.join(site, 'sw.js'), sw.replace(/const VERSION = '[^']+'/, "const VERSION = 'test-next'"));
+    fs.writeFileSync(path.join(site, 'style.css'), fs.readFileSync(path.join(site, 'style.css'), 'utf8') + '\n/* next */\n');
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    await page.waitForSelector('#update:not([hidden])', { timeout: 5000 });
+    await page.screenshot({ path: path.join(SHOTS, '7-update.png') });
+    const scoreBefore = await page.evaluate(() => window.blockPop.state.score);
+    await Promise.all([page.waitForNavigation(), page.tap('#update')]);
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    const keys = await page.evaluate(() => caches.keys());
+    assert.deepEqual(keys, ['block-pop-test-next'], 'old cache removed');
+    const css = await page.evaluate(() => fetch('style.css').then((r) => r.text()));
+    assert.ok(css.includes('/* next */'), 'new files served');
+    assert.equal(await page.evaluate(() => window.blockPop.state.score), scoreBefore, 'game kept across update');
+
+    // 10) Small phone (iPhone SE) layout fits.
+    const se = await browser.newContext({ ...devices['iPhone SE'], hasTouch: true });
+    const p2 = await se.newPage();
+    p2.on('pageerror', (e) => errors.push(String(e)));
+    await p2.goto(URL);
+    await p2.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await p2.waitForTimeout(700);
+    const L = await p2.evaluate(() => window.blockPop.layout);
+    assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
+    assert.ok(L.boardX >= 8, 'board inside screen');
+    await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se.png') });
+
+    assert.deepEqual(errors, [], 'no console errors');
+    console.log(`All browser checks passed. Screenshots in ${SHOTS}`);
+  } finally {
+    await browser.close();
+    server.kill();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
