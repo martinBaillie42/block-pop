@@ -79,10 +79,10 @@
 - **Decision:**
   - Every sound is **made in code** with the Web Audio API (`js/sound.js`), with no sound files. Nothing extra to download or cache, it works offline, and it needs no third-party scripts.
   - Sounds: a blip on picking up a piece, a boing when it's dropped off the board and goes back, a thunk on placing (deeper for bigger pieces), and a laser zap, a ripple of pops and a rising jingle on a line clear (longer and higher for more lines, with a boom for two or more). A streak raises the pitch of the clear and adds a climbing "whoop". An all clear adds a boom and a trumpet fanfare. A new set of pieces whooshes and ticks in. Game over plays a gentle, silly "wah wah wahhh", followed by a sparkly run if it's a new best score.
-  - A **sound on/off button** (speaker icon) sits next to the restart button. The choice is saved on the phone. Turning sound on plays a short "ding-ding" so it's clear it worked.
+  - A **sound on/off button** (speaker icon) sits in the top-left corner, with restart in the top-right corner and the score in the middle with the best score underneath. (Revised 2026-11-28: it first sat beside restart, but Martin felt that corner looked crowded and lopsided.) The choice is saved on the phone. Turning sound on plays a short "ding-ding" so it's clear it worked.
   - iPhone only allows audio to start inside a tap, so every touch wakes the audio up. The game respects the Ring/Silent switch and mixes with any music already playing, like other games.
   - A compressor sits after the master volume so lots of sounds at once (a big clear plus a combo) don't distort. Small, frequent sounds (pick up, place) are quieter than the big moments.
-  - To make room for the second button on small phones (iPhone SE), the buttons shrink slightly below 360px wide, and the score text shrinks once it reaches 5 digits.
+  - The score text shrinks once it reaches 5 digits, and a little more on small phones (iPhone SE), so a long score still fits between the two buttons.
 - **Why:** Martin asked for sounds. Making them in code keeps the game small and offline-friendly, and lets each sound change with the size of the clear and the streak, so bigger moves sound bigger. The mute button means it can be played quietly without finding the silent switch.
 
 ## Saving
