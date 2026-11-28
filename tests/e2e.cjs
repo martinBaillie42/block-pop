@@ -78,15 +78,15 @@ async function main() {
     await page.evaluate(() => {
       const s = window.blockPop.state;
       s.board.fill(0);
-      for (let c = 0; c < 8; c++) if (c < 5) s.board[7 * 8 + c] = 2;
-      s.tray = [{ shape: 'bar3h', color: 4 }, { shape: 'sq2', color: 5 }, { shape: 'dot', color: 1 }];
+      for (let c = 0; c < 8; c++) if (c < 4) s.board[7 * 8 + c] = 2;
+      s.tray = [{ shape: 'bar4h', color: 4 }, { shape: 'sq2', color: 5 }, { shape: 'c3a', color: 1 }];
       s.score = 0; s.streak = 0; s.misses = 0;
     });
-    await touchDrag(0, 7, 5);
+    await touchDrag(0, 7, 4);
     let st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.equal(st.tray[0], null, 'piece left the tray');
     assert.ok(st.board.every((v) => v === 0), 'row cleared, board empty');
-    assert.equal(st.score, 3 + 20 + 300, 'score for 3 blocks + 1 line + all-clear bonus');
+    assert.equal(st.score, 4 + 20 + 300, 'score for 4 blocks + 1 line + all-clear bonus');
     await page.waitForTimeout(120);
     await page.screenshot({ path: path.join(SHOTS, '2-clearing.png') });
 
@@ -154,7 +154,8 @@ async function main() {
       const s = window.blockPop.state;
       s.board.fill(3);
       for (let i = 0; i < 8; i++) s.board[i * 8 + i] = 0;
-      s.tray = [{ shape: 'dot', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
+      s.board[1] = s.board[8] = 0;
+      s.tray = [{ shape: 'c3a', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
       s.gameOver = false;
     });
     await touchDrag(0, 0, 0);
@@ -185,6 +186,23 @@ async function main() {
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.ok(st.tray.every(Boolean), 'empty tray refilled on load');
+
+    // 6c) A saved game holding a shape that was later removed keeps its board and gets a new tray.
+    await page.evaluate(() => {
+      const s = JSON.parse(JSON.stringify(window.blockPop.state));
+      s.board[63] = 4;
+      s.score = 77;
+      s.tray = [{ shape: 'dot', color: 1 }, null, { shape: 'sq2', color: 2 }];
+      localStorage.setItem('blockpop.game.v1', JSON.stringify(s));
+      // Stop the save-on-hide during reload from overwriting what was just stored.
+      window.addEventListener('visibilitychange', (e) => e.stopImmediatePropagation(), true);
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.equal(st.score, 77, 'old saved game kept');
+    assert.equal(st.board[63], 4, 'old board kept');
+    assert.ok(st.tray.every((t) => t && t.shape !== 'dot'), 'fresh tray without the removed shape');
     await page.evaluate(async () => {
       window.__logic = await import('./js/logic.js');
       window.__shapeSize = (id) => ({ w: window.__logic.SHAPES[id].width, h: window.__logic.SHAPES[id].height });
@@ -249,7 +267,7 @@ async function main() {
       const s = window.blockPop.state;
       s.board.fill(0);
       s.score = 10;
-      s.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 2 }, { shape: 'dot', color: 3 }];
+      s.tray = [{ shape: 'sq2', color: 1 }, { shape: 'sq2', color: 2 }, { shape: 'sq2', color: 3 }];
     });
     const dd = await p3.evaluate(() => {
       const L = window.blockPop.layout;

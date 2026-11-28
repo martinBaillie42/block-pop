@@ -14,12 +14,7 @@ export const STREAK_GRACE = 3; // placements in a row without a clear before the
 // Shapes are drawn with '#' for a block. No rotation in play, so each
 // orientation is its own shape. `w` is the relative chance of being dealt.
 const SHAPE_DEFS = [
-  // singles and bars
-  { id: 'dot', w: 3, rows: ['#'] },
-  { id: 'bar2h', w: 3, rows: ['##'] },
-  { id: 'bar2v', w: 3, rows: ['#', '#'] },
-  { id: 'bar3h', w: 3, rows: ['###'] },
-  { id: 'bar3v', w: 3, rows: ['#', '#', '#'] },
+  // bars (no single block or bars shorter than 4)
   { id: 'bar4h', w: 2.5, rows: ['####'] },
   { id: 'bar4v', w: 2.5, rows: ['#', '#', '#', '#'] },
   { id: 'bar5h', w: 1.5, rows: ['#####'] },
