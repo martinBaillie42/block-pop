@@ -74,6 +74,11 @@
   - Sound effects: see **Sound** below. iPhone Safari has no vibration API, so no haptics.
 - **Why:** Martin asked for a more dynamic design, more primary colours, no rounded corners, a screen shake on line clears and a much more over-the-top clear animation. Big flat blocks with strong outlines are still easy for a child to see and grab, and the ghost and line flicker make it clear what will happen before letting go.
 
+## App icon
+- **Date:** 2026-11-28
+- **Decision:** the home-screen icon is drawn by `tools/make-icons.cjs` in the same style as the game: the plain mid blue background (`#2563d9`), a small 3x3 board on the dark blue panel with its darker blue outline and blue empty cells, and blocks with the same four-sided bevel and dark coloured outline. A T of blocks sits on the board with a cyan block tumbling off the corner. (Revised 2026-11-28: the icon still showed the old striped background, black board and black-outlined blocks with a shine spot, so it was redrawn to match the new look.)
+- **Why:** the icon is the first thing she sees on the home screen, so it should look like the game it opens.
+
 ## Sound
 - **Date:** 2026-11-28
 - **Decision:**
