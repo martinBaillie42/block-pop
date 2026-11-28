@@ -5,10 +5,13 @@ import {
 
 // ---------- colours ----------
 // Index 0 is unused (empty cell). Indexes 1–7 match COLOR_COUNT in logic.js.
-const COLORS = [null, '#ff5d73', '#ff9f43', '#ffd23f', '#4cd97b', '#3ec1f3', '#7c6cf2', '#ff7ad9'];
-const SHADES = COLORS.map((c) => (c ? { base: c, dark: mix(c, '#2a1b5c', 0.28), light: mix(c, '#ffffff', 0.45) } : null));
-const BOARD_BG = 'rgba(42, 26, 110, 0.32)';
-const EMPTY_CELL = 'rgba(255, 255, 255, 0.13)';
+// Bold, flat primaries: red, blue, yellow, green, orange, purple, cyan.
+const COLORS = [null, '#ff1f2d', '#1f6bff', '#ffe100', '#00c43a', '#ff7a00', '#a426ff', '#00d2ff'];
+const SHADES = COLORS.map((c) => (c ? { base: c, dark: mix(c, '#000000', 0.42), light: mix(c, '#ffffff', 0.55) } : null));
+const PANEL = '#16162a';
+const PANEL_SHADOW = '#000000';
+const EMPTY_CELL = '#25253f';
+const FONT = 'system-ui, -apple-system, "Helvetica Neue", "Segoe UI", sans-serif';
 
 function mix(a, b, t) {
   const pa = parseInt(a.slice(1), 16);
@@ -92,7 +95,7 @@ function layout() {
   // shrink further to stay inside their slot (see trayCellFor).
   const trayCell = Math.min(cell * 0.62, slotW / 4.2);
   const trayH = Math.min(Math.max(trayCell * 5.2, cell * 3), Math.max(cell * 2.4, h - boardSize - 40));
-  const gap = Math.max(16, cell * 0.45);
+  const gap = Math.max(28, cell * 0.55); // room for the board panel's border and shadow
   const total = boardSize + gap + trayH;
   const top = Math.max(8, (h - total) * 0.45);
   L = {
@@ -113,49 +116,80 @@ function slotCenter(i) {
 }
 
 // ---------- drawing ----------
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
+// Everything is square: no rounded corners anywhere.
 
-// A rounded "candy" block: darker base, main colour on top, soft shine.
-function drawBlock(x, y, size, color, alpha = 1, scale = 1) {
-  const shade = SHADES[color];
-  if (!shade || scale <= 0) return;
-  const s = size * scale;
-  const pad = s * 0.05;
-  const bx = x + (size - s) / 2 + pad;
-  const by = y + (size - s) / 2 + pad;
-  const bs = s - pad * 2;
-  const r = bs * 0.24;
-  ctx.globalAlpha = alpha;
+// A flat square block with a black outline and a hard bevel:
+// light top-left edge, dark bottom-right edge, small shine.
+function bevelSquare(bx, by, bs, shade) {
+  const ow = Math.max(1, bs * 0.06);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(bx, by, bs, bs);
+  const ix = bx + ow;
+  const iy = by + ow;
+  const is = bs - ow * 2;
+  const b = is * 0.16;
+  ctx.fillStyle = shade.light;
+  ctx.fillRect(ix, iy, is, is);
   ctx.fillStyle = shade.dark;
-  roundRect(bx, by, bs, bs, r);
+  ctx.beginPath();
+  ctx.moveTo(ix + is, iy);
+  ctx.lineTo(ix + is, iy + is);
+  ctx.lineTo(ix, iy + is);
+  ctx.closePath();
   ctx.fill();
   ctx.fillStyle = shade.base;
-  roundRect(bx, by, bs, bs * 0.88, r);
-  ctx.fill();
-  ctx.fillStyle = shade.light;
-  ctx.globalAlpha = alpha * 0.7;
-  roundRect(bx + bs * 0.16, by + bs * 0.12, bs * 0.34, bs * 0.16, bs * 0.08);
-  ctx.fill();
+  ctx.fillRect(ix + b, iy + b, is - b * 2, is - b * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillRect(ix + b, iy + b, is * 0.16, is * 0.16);
+}
+
+function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0) {
+  const shade = SHADES[color];
+  if (!shade || scale <= 0 || alpha <= 0) return;
+  const s = size * scale;
+  const pad = s * 0.03;
+  const bs = s - pad * 2;
+  ctx.globalAlpha = Math.min(1, alpha);
+  if (rot) {
+    ctx.save();
+    ctx.translate(x + size / 2, y + size / 2);
+    ctx.rotate(rot);
+    bevelSquare(-bs / 2, -bs / 2, bs, shade);
+    ctx.restore();
+  } else {
+    bevelSquare(x + (size - s) / 2 + pad, y + (size - s) / 2 + pad, bs, shade);
+  }
   ctx.globalAlpha = 1;
 }
 
-function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1) {
+// Draws a whole piece, optionally tilted around its centre.
+function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0) {
+  if (rot) {
+    const cx = x + (shape.width * cellSize) / 2;
+    const cy = y + (shape.height * cellSize) / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.translate(-cx, -cy);
+  }
   for (const [r, c] of shape.cells) drawBlock(x + c * cellSize, y + r * cellSize, cellSize, color, alpha, scale);
+  if (rot) ctx.restore();
+}
+
+// A dark panel with a hard, offset black shadow (pop-art style).
+function drawPanel(x, y, w, h) {
+  const off = Math.max(6, L.cell * 0.16);
+  ctx.fillStyle = PANEL_SHADOW;
+  ctx.fillRect(x + off, y + off, w, h);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+  ctx.fillStyle = PANEL;
+  ctx.fillRect(x, y, w, h);
 }
 
 function drawBoard(now) {
   const { boardX: bx, boardY: by, cell, boardSize } = L;
-  ctx.fillStyle = BOARD_BG;
-  roundRect(bx - 8, by - 8, boardSize + 16, boardSize + 16, 18);
-  ctx.fill();
+  drawPanel(bx - 8, by - 8, boardSize + 16, boardSize + 16);
 
   // Work out the drag preview first so filled cells can be recoloured.
   let ghost = null;
@@ -172,11 +206,11 @@ function drawBoard(now) {
     }
   }
 
-  const placing = new Map(); // cell index -> pop scale, for just-placed blocks
+  const placing = new Map(); // cell index -> slam scale, for just-placed blocks
   for (const a of animations) {
     if (a.type !== 'place') continue;
-    const t = Math.min(1, (now - a.start) / 180);
-    const scale = 0.8 + 0.2 * easeOutBack(t);
+    const t = Math.min(1, (now - a.start) / a.duration);
+    const scale = 1.22 - 0.22 * easeOutBack(t);
     for (const i of a.cells) placing.set(i, scale);
   }
 
@@ -188,8 +222,7 @@ function drawBoard(now) {
       const v = state.board[i];
       if (v === 0) {
         ctx.fillStyle = EMPTY_CELL;
-        roundRect(x + cell * 0.06, y + cell * 0.06, cell * 0.88, cell * 0.88, cell * 0.2);
-        ctx.fill();
+        ctx.fillRect(x + cell * 0.05, y + cell * 0.05, cell * 0.9, cell * 0.9);
       } else {
         const color = clearSet && clearSet.has(i) ? ghost.color : v;
         drawBlock(x, y, cell, color, 1, placing.get(i) ?? 1);
@@ -201,35 +234,40 @@ function drawBoard(now) {
     for (const [r, c] of ghost.shape.cells) {
       const i = (ghost.row + r) * SIZE + ghost.col + c;
       const strong = clearSet && clearSet.has(i);
-      drawBlock(bx + (ghost.col + c) * cell, by + (ghost.row + r) * cell, cell, ghost.color, strong ? 0.9 : 0.45);
+      drawBlock(bx + (ghost.col + c) * cell, by + (ghost.row + r) * cell, cell, ghost.color, strong ? 0.9 : 0.4);
     }
     if (clearSet) {
-      // gentle pulse over the lines that will pop
-      const pulse = 0.12 + 0.1 * Math.sin(now / 120);
+      // fast flicker over the lines that will pop
+      const pulse = 0.18 + 0.16 * Math.sin(now / 70);
       ctx.fillStyle = `rgba(255,255,255,${pulse})`;
       for (const i of clearSet) {
         const r = Math.floor(i / SIZE);
         const c = i % SIZE;
-        roundRect(bx + c * cell + cell * 0.05, by + r * cell + cell * 0.05, cell * 0.9, cell * 0.9, cell * 0.22);
-        ctx.fill();
+        ctx.fillRect(bx + c * cell + cell * 0.03, by + r * cell + cell * 0.03, cell * 0.94, cell * 0.94);
       }
     }
   }
 }
 
 function drawTray(now) {
+  // Line the tray panel up with the board panel's edges (or the gutter, if wider).
+  const px = Math.min(L.boardX - 8, L.gutter);
+  drawPanel(px, L.trayY, L.w - px * 2, L.trayH);
   const fits = trayFits(state);
-  const born = reduceMotion ? 1 : Math.min(1, (now - trayBornAt) / 320);
+  const born = reduceMotion ? 1 : Math.min(1, (now - trayBornAt) / 380);
   state.tray.forEach((item, i) => {
     if (!item || (drag && drag.index === i)) return;
     const shape = SHAPES[item.shape];
     const { x, y } = slotCenter(i);
     const cs = trayCellFor(shape);
-    const appear = easeOutBack(Math.max(0, Math.min(1, born * 1.3 - i * 0.15)));
+    const raw = Math.max(0, Math.min(1, born * 1.35 - i * 0.17));
+    const appear = easeOutBack(raw);
     if (appear <= 0) return;
     const ox = x - (shape.width * cs) / 2;
     const oy = y - (shape.height * cs) / 2;
-    drawShape(shape, item.color, ox, oy, cs, fits[i] ? 1 : 0.3, appear);
+    // New pieces spin in, alternating direction.
+    const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
+    drawShape(shape, item.color, ox, oy, cs, fits[i] ? 1 : 0.3, appear, spin);
   });
 }
 
@@ -238,12 +276,18 @@ function drawDragged(now) {
   const item = state.tray[drag.index];
   const shape = SHAPES[item.shape];
   const { x, y, cs } = dragGeometry(shape, now);
+  // Hard drop shadow, then the piece, tilted a little in the direction of travel.
+  const off = cs * 0.22;
   ctx.save();
-  ctx.shadowColor = 'rgba(30, 15, 80, 0.35)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetY = 6;
-  drawShape(shape, item.color, x, y, cs, drag.target ? 0.95 : 0.85);
+  const cx = x + (shape.width * cs) / 2;
+  const cy = y + (shape.height * cs) / 2;
+  ctx.translate(cx, cy);
+  ctx.rotate(drag.tilt);
+  ctx.translate(-cx, -cy);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  for (const [r, c] of shape.cells) ctx.fillRect(x + c * cs + off, y + r * cs + off, cs, cs);
   ctx.restore();
+  drawShape(shape, item.color, x, y, cs, drag.target ? 1 : 0.9, 1, drag.tilt);
 }
 
 // Where the dragged piece is drawn: above the finger so the finger doesn't
@@ -258,67 +302,175 @@ function dragGeometry(shape, now) {
   return { t, cs, cx, cy, x: cx - (shape.width * cs) / 2, y: cy - (shape.height * cs) / 2 };
 }
 
-function drawEffects(now) {
+const GRAVITY = 1500; // px/s², for flying blocks and confetti
+
+function drawEffects(now, layer) {
   const keep = [];
   for (const a of animations) {
     const t = (now - a.start) / a.duration;
     if (t >= 1) continue;
     keep.push(a);
+    if ((a.type === 'flash') !== (layer === 'top')) continue;
     if (t < 0) {
       // Cleared blocks are already gone from the board; hold them in place
       // until their turn to pop so they don't blink out early.
       if (a.type === 'clear') drawBlock(a.x, a.y, L.cell, a.color);
       continue;
     }
+    const sec = (now - a.start) / 1000;
     if (a.type === 'clear') {
-      const k = easeInBack(t);
-      drawBlock(a.x, a.y, L.cell, a.color, 1 - t, 1 + 0.25 * Math.sin(t * Math.PI) - k);
-      if (t < 0.35) {
-        ctx.fillStyle = `rgba(255,255,255,${0.8 * (1 - t / 0.35)})`;
-        roundRect(a.x + L.cell * 0.05, a.y + L.cell * 0.05, L.cell * 0.9, L.cell * 0.9, L.cell * 0.22);
-        ctx.fill();
+      const flashFor = 0.1;
+      if (t < flashFor) {
+        // Swell up and flash white...
+        const k = t / flashFor;
+        drawBlock(a.x, a.y, L.cell, a.color, 1, 1 + 0.25 * k);
+        ctx.fillStyle = `rgba(255,255,255,${0.9 * k})`;
+        const s = L.cell * (1 + 0.25 * k);
+        ctx.fillRect(a.x + (L.cell - s) / 2, a.y + (L.cell - s) / 2, s, s);
+      } else {
+        // ...then get blasted off the board, tumbling, under gravity.
+        const k = (t - flashFor) / (1 - flashFor);
+        const ft = sec - flashFor * (a.duration / 1000);
+        const x = a.x + a.vx * ft;
+        const y = a.y + a.vy * ft + GRAVITY * ft * ft;
+        drawBlock(x, y, L.cell, a.color, 1 - k * k, 1.25 - 0.6 * k, a.spin * ft);
       }
-    } else if (a.type === 'spark') {
-      const sec = (now - a.start) / 1000;
-      const x = a.x + a.vx * sec;
-      const y = a.y + a.vy * sec + 900 * sec * sec;
+    } else if (a.type === 'beam') {
+      // A laser bar along the cleared line that blasts wider and fades.
+      const e = easeOutCubic(t);
+      const thick = L.cell * (0.4 + 1.6 * e);
+      const core = L.cell * 0.9 * (1 - t);
       ctx.globalAlpha = 1 - t;
-      ctx.fillStyle = SHADES[a.color].light;
-      const s = a.size * (1 - t * 0.5);
-      roundRect(x - s / 2, y - s / 2, s, s, s * 0.3);
-      ctx.fill();
+      ctx.fillStyle = SHADES[a.color].base;
+      const mid = a.pos + L.cell / 2;
+      if (a.row) {
+        ctx.fillRect(0, mid - thick / 2, L.w, thick);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, mid - core / 2, L.w, core);
+      } else {
+        ctx.fillRect(mid - thick / 2, 0, thick, L.h);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(mid - core / 2, 0, core, L.h);
+      }
+      ctx.globalAlpha = 1;
+    } else if (a.type === 'ring') {
+      // Square shockwave spinning out from where the piece landed.
+      const e = easeOutCubic(t);
+      const size = L.cell * 0.8 + a.reach * e;
+      ctx.save();
+      ctx.translate(a.x, a.y);
+      ctx.rotate(a.rot + t * 1.2);
+      ctx.globalAlpha = 1 - t;
+      ctx.strokeStyle = a.stroke;
+      ctx.lineWidth = Math.max(1, L.cell * 0.35 * (1 - t));
+      ctx.strokeRect(-size / 2, -size / 2, size, size);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    } else if (a.type === 'spark') {
+      const x = a.x + a.vx * sec;
+      const y = a.y + a.vy * sec + GRAVITY * 0.7 * sec * sec;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a.spin * sec);
+      ctx.globalAlpha = 1 - t * t;
+      ctx.fillStyle = COLORS[a.color];
+      // Flip through a confetti flutter by squashing one side.
+      const w = a.size;
+      const h = a.size * 0.55 * Math.abs(Math.cos(sec * a.flutter));
+      ctx.fillRect(-w / 2, -h / 2, w, Math.max(1, h));
+      ctx.restore();
       ctx.globalAlpha = 1;
     } else if (a.type === 'text') {
-      const rise = easeOutCubic(t) * L.cell * 1.2;
-      const pop = Math.min(1, t * 6);
-      ctx.globalAlpha = t > 0.7 ? (1 - t) / 0.3 : 1;
-      ctx.font = `900 ${Math.round(a.size * (0.6 + 0.4 * easeOutBack(pop)))}px ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = Math.max(4, a.size * 0.18);
-      ctx.strokeStyle = 'rgba(50, 30, 120, 0.85)';
-      ctx.strokeText(a.text, a.x, a.y - rise);
-      ctx.fillStyle = a.fill || '#fff';
-      ctx.fillText(a.text, a.x, a.y - rise);
+      drawText(a, t);
+    } else if (a.type === 'flash') {
+      ctx.globalAlpha = a.strength * (1 - t) ** 2;
+      ctx.fillStyle = a.fill;
+      ctx.fillRect(0, 0, L.w, L.h);
       ctx.globalAlpha = 1;
     }
   }
-  animations = keep;
+  if (layer === 'top') animations = keep;
+}
+
+// Words slam in big and tilted, with a hard black shadow, then drift up.
+function drawText(a, t) {
+  const slam = Math.min(1, t / 0.16);
+  const scale = a.slam ? 2.6 - 1.6 * easeOutBack(slam) : 0.6 + 0.4 * easeOutBack(slam);
+  const rise = easeOutCubic(t) * L.cell * (a.slam ? 0.5 : 1.2);
+  const size = Math.max(8, Math.round(a.size * scale));
+  ctx.save();
+  ctx.translate(a.x, a.y - rise);
+  ctx.rotate(a.rot || 0);
+  ctx.globalAlpha = t > 0.75 ? (1 - t) / 0.25 : Math.min(1, slam * 2);
+  ctx.font = `italic 900 ${size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'miter';
+  const sh = Math.max(3, size * 0.08);
+  ctx.fillStyle = '#000';
+  ctx.fillText(a.text, sh, sh);
+  ctx.lineWidth = Math.max(4, size * 0.16);
+  ctx.strokeStyle = '#000';
+  ctx.strokeText(a.text, 0, 0);
+  ctx.fillStyle = a.fill || '#fff';
+  ctx.fillText(a.text, 0, 0);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+// ---------- screen shake ----------
+let shake = null; // { start, duration, mag }
+const hudEl = document.getElementById('hud');
+
+function startShake(mag, duration) {
+  if (reduceMotion) return;
+  const now = performance.now();
+  // A bigger shake replaces a fading one; a smaller one doesn't cut it short.
+  if (shake) {
+    const left = shake.mag * (1 - (now - shake.start) / shake.duration) ** 2;
+    if (left > mag) return;
+  }
+  shake = { start: now, duration, mag };
+}
+
+function shakeOffset(now) {
+  if (!shake) return null;
+  const t = (now - shake.start) / shake.duration;
+  if (t >= 1) {
+    shake = null;
+    hudEl.style.transform = '';
+    return null;
+  }
+  const amp = shake.mag * (1 - t) ** 2;
+  const x = amp * (Math.sin(now * 0.11) * 0.6 + (Math.random() - 0.5) * 0.9);
+  const y = amp * (Math.cos(now * 0.13) * 0.6 + (Math.random() - 0.5) * 0.9);
+  const rot = amp * 0.0018 * Math.sin(now * 0.09);
+  hudEl.style.transform = `translate(${(x * 0.7).toFixed(1)}px, ${(y * 0.7).toFixed(1)}px) rotate(${rot.toFixed(4)}rad)`;
+  return { x, y, rot };
 }
 
 function draw(now) {
   ctx.clearRect(0, 0, L.w, L.h);
+  const s = shakeOffset(now);
+  ctx.save();
+  if (s) {
+    const cx = L.boardX + L.boardSize / 2;
+    const cy = L.boardY + L.boardSize / 2;
+    ctx.translate(cx + s.x, cy + s.y);
+    ctx.rotate(s.rot);
+    ctx.translate(-cx, -cy);
+  }
   drawBoard(now);
   drawTray(now);
-  drawEffects(now);
+  drawEffects(now, 'world');
+  ctx.restore();
+  drawEffects(now, 'top');
   drawDragged(now);
 }
 
 // ---------- easing ----------
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 const easeOutBack = (t) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
-const easeInBack = (t) => 2.2 * t ** 3 - 1.2 * t ** 2;
 
 // ---------- render loop (only runs while something is moving) ----------
 let rafId = 0;
@@ -333,10 +485,16 @@ function frame(now) {
     if (Math.sign(state.score - shownScore) !== Math.sign(diff)) shownScore = state.score;
   }
   updateHud();
-  if (drag) updateTarget(now); // the piece is still growing/rising early in a drag
+  if (drag) {
+    updateTarget(now); // the piece is still growing/rising early in a drag
+    // Lean the piece into the direction it's moving, settling back when still.
+    const lean = reduceMotion ? 0 : Math.max(-0.2, Math.min(0.2, drag.vx * 0.012));
+    drag.tilt += (lean - drag.tilt) * 0.25;
+    drag.vx *= 0.75;
+  }
   draw(now);
-  const trayAnimating = now - trayBornAt < 600;
-  if (animations.length || drag || trayAnimating || shownScore !== state.score) requestRender();
+  const trayAnimating = now - trayBornAt < 700;
+  if (animations.length || drag || shake || trayAnimating || shownScore !== state.score) requestRender();
 }
 
 function updateHud() {
@@ -376,7 +534,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // Fingers cover what they touch, so lift the piece above a finger. A mouse
   // pointer is precise enough to drag the piece from just above it.
   const lift = e.pointerType === 'mouse' ? L.cell * 0.25 : L.cell * 1.4;
-  drag = { index, x, y, lift, start: performance.now(), target: null, pointerId: e.pointerId };
+  drag = { index, x, y, lift, start: performance.now(), target: null, pointerId: e.pointerId, vx: 0, tilt: 0 };
   updateTarget();
   requestRender();
 });
@@ -385,6 +543,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.pointerId) return;
   e.preventDefault();
   const { x, y } = pointerPos(e);
+  drag.vx = drag.vx * 0.5 + (x - drag.x);
   drag.x = x;
   drag.y = y;
   updateTarget();
@@ -413,7 +572,18 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 
 // ---------- moves ----------
-const CHEERS = ['', '', 'Nice!', 'Great!', 'Amazing!', 'Incredible!'];
+const ONE_LINE = ['POP!', 'BAM!', 'WOW!', 'BOOM!'];
+const CHEERS = ['', '', 'GREAT!', 'AMAZING!', 'INCREDIBLE!', 'UNREAL!'];
+const TEXT_FILLS = ['#ffe100', '#00d2ff', '#ff1f2d', '#00c43a'];
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const randomColor = () => 1 + Math.floor(Math.random() * (COLORS.length - 1));
+
+function bumpScore() {
+  if (reduceMotion) return;
+  scoreEl.classList.remove('bump');
+  void scoreEl.offsetWidth; // restart the CSS animation
+  scoreEl.classList.add('bump');
+}
 
 function commitMove(index, row, col) {
   const move = playMove(state, index, row, col);
@@ -424,7 +594,7 @@ function commitMove(index, row, col) {
   animations.push({
     type: 'place',
     start: now,
-    duration: 200,
+    duration: 220,
     cells: move.shape.cells.map(([r, c]) => (row + r) * SIZE + col + c),
   });
 
@@ -432,42 +602,89 @@ function commitMove(index, row, col) {
   const cy = boardY + (row + move.shape.height / 2) * cell;
 
   if (move.lines > 0) {
+    const big = move.lines >= 2 || move.boardCleared;
+
+    // Laser beams along every cleared line.
+    for (const r of move.rows) animations.push({ type: 'beam', row: true, pos: boardY + r * cell, color: move.color, start: now, duration: 520 });
+    for (const c of move.cols) animations.push({ type: 'beam', row: false, pos: boardX + c * cell, color: move.color, start: now, duration: 520 });
+
+    // Screen flash and square shockwaves from where the piece landed.
+    animations.push({ type: 'flash', fill: '#fff', strength: big ? 0.55 : 0.35, start: now, duration: big ? 320 : 220 });
+    if (!reduceMotion) {
+      const rings = Math.min(3, move.lines);
+      for (let k = 0; k < rings; k++) {
+        animations.push({
+          type: 'ring', x: cx, y: cy, start: now + k * 90, duration: 600,
+          reach: L.boardSize * (1.1 + 0.25 * k), rot: Math.PI / 4 + k * 0.4,
+          stroke: k % 2 ? COLORS[move.color] : '#fff',
+        });
+      }
+    }
+
+    // Every cleared block swells, flashes white and gets blasted off the
+    // board, rippling outwards from the placed piece. Confetti everywhere.
+    const confetti = reduceMotion ? 0 : (move.cleared.length > 24 ? 2 : 3);
     for (const { r, c, color } of move.cleared) {
       const x = boardX + c * cell;
       const y = boardY + r * cell;
-      const dist = Math.hypot(x + cell / 2 - cx, y + cell / 2 - cy) / cell;
-      const delay = reduceMotion ? 0 : dist * 28;
-      animations.push({ type: 'clear', start: now + delay, duration: 380, x, y, color });
-      if (!reduceMotion) {
-        for (let k = 0; k < 2; k++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = 120 + Math.random() * 220;
-          animations.push({
-            type: 'spark', start: now + delay, duration: 700, color,
-            x: x + cell / 2, y: y + cell / 2,
-            vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 260,
-            size: cell * (0.18 + Math.random() * 0.14),
-          });
-        }
+      const dx = x + cell / 2 - cx;
+      const dy = y + cell / 2 - cy;
+      const dist = Math.hypot(dx, dy) / cell;
+      const delay = reduceMotion ? 0 : dist * 24;
+      if (reduceMotion) {
+        animations.push({ type: 'clear', start: now, duration: 300, x, y, color, vx: 0, vy: 0, spin: 0 });
+        continue;
+      }
+      const away = dist > 0.01 ? dx / (dist * cell) : (Math.random() - 0.5);
+      animations.push({
+        type: 'clear', start: now + delay, duration: 900, x, y, color,
+        vx: away * (160 + Math.random() * 160) + (Math.random() - 0.5) * 120,
+        vy: -(380 + Math.random() * 320) + (dy / cell) * 20,
+        spin: (Math.random() - 0.5) * 16,
+      });
+      for (let k = 0; k < confetti; k++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 200 + Math.random() * 380;
+        animations.push({
+          type: 'spark', start: now + delay, duration: 900 + Math.random() * 400,
+          color: k === 0 ? color : randomColor(),
+          x: x + cell / 2, y: y + cell / 2,
+          vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 380,
+          size: cell * (0.22 + Math.random() * 0.18),
+          spin: (Math.random() - 0.5) * 20,
+          flutter: 6 + Math.random() * 10,
+        });
       }
     }
+
+    const mag = move.boardCleared ? 26 : [0, 10, 15, 19, 23][Math.min(move.lines, 4)];
+    startShake(mag, 380 + 90 * Math.min(move.lines, 4));
+    bumpScore();
   }
 
   const textX = Math.min(Math.max(cx, boardX + cell * 1.5), boardX + L.boardSize - cell * 1.5);
-  animations.push({ type: 'text', text: `+${move.points}`, x: textX, y: cy, start: now, duration: 900, size: cell * 0.7 });
+  animations.push({
+    type: 'text', text: `+${move.points}`, x: textX, y: cy, start: now, duration: 900,
+    size: cell * (move.lines ? 0.85 : 0.7), rot: move.lines ? (Math.random() - 0.5) * 0.3 : 0,
+  });
 
   const midX = boardX + L.boardSize / 2;
   const midY = boardY + L.boardSize / 2;
   let headline = null;
-  if (move.boardCleared) headline = { text: 'All clear!', fill: '#ffe66d' };
-  else if (move.lines >= 2) headline = { text: CHEERS[Math.min(move.lines, CHEERS.length - 1)], fill: '#ffe66d' };
+  if (move.boardCleared) headline = 'ALL CLEAR!';
+  else if (move.lines === 1) headline = pick(ONE_LINE);
+  else if (move.lines >= 2) headline = CHEERS[Math.min(move.lines, CHEERS.length - 1)];
   if (headline) {
-    animations.push({ type: 'text', ...headline, x: midX, y: midY - cell * 0.6, start: now + 80, duration: 1200, size: cell * 1.1 });
+    animations.push({
+      type: 'text', text: headline, fill: pick(TEXT_FILLS), slam: !reduceMotion,
+      x: midX, y: midY - cell * 0.6, start: now + 60, duration: 1300,
+      size: cell * (move.lines >= 2 || move.boardCleared ? 1.2 : 1.0), rot: (Math.random() < 0.5 ? -1 : 1) * 0.12,
+    });
   }
   if (move.lines > 0 && move.streak >= 2) {
     animations.push({
-      type: 'text', text: `Combo x${move.streak}`, fill: '#ff9ed2',
-      x: midX, y: midY + (headline ? cell * 0.7 : 0), start: now + 160, duration: 1200, size: cell * 0.85,
+      type: 'text', text: `COMBO x${move.streak}`, fill: '#ff1f2d', slam: !reduceMotion,
+      x: midX, y: midY + cell * 0.8, start: now + 220, duration: 1300, size: cell * 0.85, rot: 0.08,
     });
   }
 
@@ -476,7 +693,7 @@ function commitMove(index, row, col) {
 
   if (move.gameOver) {
     clearTimeout(gameOverTimer);
-    gameOverTimer = setTimeout(showGameOver, 900);
+    gameOverTimer = setTimeout(showGameOver, 1100);
   }
   requestRender();
 }
@@ -495,6 +712,8 @@ function startNewGame() {
   state.startBest = state.best; // to spot a new best score at game over
   shownScore = 0;
   animations = [];
+  shake = null;
+  hudEl.style.transform = '';
   drag = null;
   trayBornAt = performance.now();
   saveGame();
