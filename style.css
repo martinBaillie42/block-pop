@@ -128,7 +128,6 @@ body {
   background: var(--card);
   color: var(--card-ink);
   text-align: center;
-  box-shadow: 10px 10px 0 var(--black);
   animation: slam-in 0.4s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 .card h1, .card h2 { font-weight: 900; font-style: italic; text-transform: uppercase; }
@@ -163,10 +162,9 @@ body {
   font-weight: 900;
   font-style: italic;
   text-transform: uppercase;
-  box-shadow: 5px 5px 0 var(--black);
   cursor: pointer;
 }
-.big-button:active { transform: translate(4px, 4px); box-shadow: 1px 1px 0 var(--black); }
+.big-button:active { transform: scale(0.96); }
 .big-button.secondary { background: var(--yellow); color: var(--black); }
 
 #update {
@@ -182,7 +180,6 @@ body {
   font: inherit;
   font-size: 16px;
   font-weight: 900;
-  box-shadow: 5px 5px 0 var(--black);
   cursor: pointer;
 }
 #update[hidden] { display: none; }
