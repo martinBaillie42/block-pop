@@ -85,6 +85,11 @@
   - The score text shrinks once it reaches 5 digits, and a little more on small phones (iPhone SE), so a long score still fits between the two buttons.
 - **Why:** Martin asked for sounds. Making them in code keeps the game small and offline-friendly, and lets each sound change with the size of the clear and the streak, so bigger moves sound bigger. The mute button means it can be played quietly without finding the silent switch.
 
+## Space under the status bar
+- **Date:** 2026-11-28
+- **Decision:** the top bar (sound button, score, restart) starts 24px below the iPhone's safe area instead of 10px.
+- **Why:** on iOS 26, home-screen web apps get a soft blur that fades in under the status bar and reaches a little past the safe area. It made the top of the score and buttons look blurry. A web page can't turn the blur off, so the bar sits below it.
+
 ## Saving
 - **Date:** 2026-11-28
 - **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. A finished game stays saved until a new one starts, so the final score still shows if the app is closed right after the last move. A loaded game is checked first: an empty tray is refilled and game over is worked out again. The restart button asks before throwing away a game with points.
