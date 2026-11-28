@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SIZE, SHAPES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
-  dealTray, newGame, playMove, trayFits, isValidState,
+  dealTray, newGame, playMove, trayFits, isValidState, repairState,
 } from '../js/logic.js';
 
 // Small seeded RNG so tests are repeatable.
@@ -181,4 +181,44 @@ test('isValidState rejects junk', () => {
   const s = newGame(rng(1));
   assert.ok(isValidState(s));
   assert.ok(!isValidState({ ...s, tray: [{ shape: 'nope', color: 1 }, null, null] }));
+});
+
+test('isValidState rejects out-of-range colours and bad best scores', () => {
+  const s = newGame(rng(1));
+  assert.ok(!isValidState({ ...s, tray: [{ shape: 'dot', color: 0 }, null, null] }));
+  assert.ok(!isValidState({ ...s, tray: [{ shape: 'dot', color: 12 }, null, null] }));
+  assert.ok(!isValidState({ ...s, best: 'x' }));
+  assert.ok(!isValidState({ ...s, startBest: -5 }));
+  assert.ok(!isValidState({ ...s, score: -1 }));
+  assert.ok(isValidState({ ...s, best: 10, startBest: 3 }));
+});
+
+test('repairState refills an empty tray and recomputes game over', () => {
+  const s = newGame(rng(1));
+  s.tray = [null, null, null];
+  repairState(s, rng(2));
+  assert.ok(s.tray.every(Boolean));
+  assert.equal(s.gameOver, false);
+
+  const stuck = newGame(rng(1));
+  stuck.board = new Array(SIZE * SIZE).fill(1);
+  for (let i = 0; i < SIZE; i++) stuck.board[i * SIZE + i] = 0;
+  stuck.tray = [{ shape: 'sq3', color: 1 }, null, null];
+  stuck.gameOver = false; // saved wrongly
+  repairState(stuck);
+  assert.equal(stuck.gameOver, true);
+});
+
+test('dealing stays fast on crowded boards', () => {
+  const r = rng(9);
+  let worst = 0;
+  for (let n = 0; n < 200; n++) {
+    const b = createBoard().map(() => (r() < 0.5 ? 1 : 0));
+    // no pre-filled complete lines
+    for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
+    const t0 = performance.now();
+    dealTray(b, r);
+    worst = Math.max(worst, performance.now() - t0);
+  }
+  assert.ok(worst < 150, `slowest deal took ${worst.toFixed(1)}ms`);
 });

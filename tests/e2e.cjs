@@ -158,7 +158,11 @@ async function main() {
       s.gameOver = false;
     });
     await touchDrag(0, 0, 0);
+    // Reload straight away, before the game-over card has appeared: it must
+    // still show on the next launch rather than silently starting a new game.
+    await page.reload();
     await page.waitForSelector('#gameover:not([hidden])', { timeout: 3000 });
+    assert.ok(Number(await page.textContent('#final-score')) > 0, 'final score shown after reload');
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(SHOTS, '5-gameover.png') });
     const best = await page.evaluate(() => Number(localStorage.getItem('blockpop.best')));
@@ -169,6 +173,22 @@ async function main() {
     assert.equal(st.score, 0);
     assert.equal(st.best, best);
     assert.equal(await page.textContent('#best'), String(best));
+
+    // 6b) A saved game with an empty tray is repaired on load, not stuck.
+    await page.evaluate(() => {
+      const s = JSON.parse(JSON.stringify(window.blockPop.state));
+      s.tray = [null, null, null];
+      s.gameOver = false;
+      localStorage.setItem('blockpop.game.v1', JSON.stringify(s));
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.ok(st.tray.every(Boolean), 'empty tray refilled on load');
+    await page.evaluate(async () => {
+      window.__logic = await import('./js/logic.js');
+      window.__shapeSize = (id) => ({ w: window.__logic.SHAPES[id].width, h: window.__logic.SHAPES[id].height });
+    });
 
     // 7) Restart button asks first once there is a score.
     await page.evaluate(() => { window.blockPop.state.score = 50; });
@@ -215,6 +235,39 @@ async function main() {
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
     assert.ok(L.boardX >= 8, 'board inside screen');
     await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se.png') });
+
+    // 11) Opening the restart dialog mid-drag cancels the drag. Run last, in
+    // its own context: Chrome's touch emulation drops the next tap after a
+    // dialog opens under a finger that is still down.
+    const c3 = await browser.newContext({ ...iphone, hasTouch: true });
+    const p3 = await c3.newPage();
+    p3.on('pageerror', (e) => errors.push(String(e)));
+    await p3.goto(URL);
+    await p3.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    const cdp3 = await c3.newCDPSession(p3);
+    await p3.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      s.score = 10;
+      s.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 2 }, { shape: 'dot', color: 3 }];
+    });
+    const dd = await p3.evaluate(() => {
+      const L = window.blockPop.layout;
+      const r = document.getElementById('game').getBoundingClientRect();
+      const st = window.blockPop.slotCenter(0);
+      return {
+        start: { x: r.left + st.x, y: r.top + st.y },
+        end: { x: r.left + L.boardX + 4.5 * L.cell, y: r.top + L.boardY + 5 * L.cell + 1.4 * L.cell },
+      };
+    });
+    await cdp3.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...dd.start, id: 1 }] });
+    await cdp3.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...dd.end, id: 1 }] });
+    await p3.evaluate(() => document.getElementById('restart').click());
+    await cdp3.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    st = await p3.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.ok(!(await p3.evaluate(() => document.getElementById('confirm').hidden)), 'dialog open');
+    assert.ok(st.board.every((v) => v === 0) && st.tray[0], 'no piece placed behind the dialog');
+    await c3.close();
 
     assert.deepEqual(errors, [], 'no console errors');
     console.log(`All browser checks passed. Screenshots in ${SHOTS}`);

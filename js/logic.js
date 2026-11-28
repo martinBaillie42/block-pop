@@ -177,16 +177,26 @@ export function canPlaceAll(board, shapes, budget = { left: 4000 }) {
   return false;
 }
 
+const DEAL_BUDGET = 12000;
+const ATTEMPT_BUDGET = 3000;
+
 // Deals three shapes. Prefers a set that can all be placed (in some order) on
 // the current board, so a game only ends when the player boxes themselves in.
 export function dealTray(board, rng = Math.random) {
   const color = () => 1 + Math.floor(rng() * COLOR_COUNT);
   const asTray = (shapes) => shapes.map((s) => ({ shape: s.id, color: color() }));
 
-  for (let attempt = 0; attempt < 40; attempt++) {
+  // One shared search budget across all attempts keeps a single deal fast
+  // (a few milliseconds) even on a crowded board.
+  let remaining = DEAL_BUDGET;
+  for (let attempt = 0; attempt < 40 && remaining > 0; attempt++) {
     const shapes = [pickShape(rng), pickShape(rng), pickShape(rng)];
     if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) continue;
-    if (canPlaceAll(board, shapes)) return asTray(shapes);
+    const allowed = Math.min(ATTEMPT_BUDGET, remaining);
+    const budget = { left: allowed };
+    const ok = canPlaceAll(board, shapes, budget);
+    remaining -= allowed - Math.max(0, budget.left);
+    if (ok) return asTray(shapes);
   }
   // Very crowded board: deal shapes that at least fit on their own.
   const fitting = SHAPE_LIST.filter((s) => fitsAnywhere(board, s));
@@ -267,9 +277,21 @@ export function isValidState(s) {
     s.board.every((v) => Number.isInteger(v) && v >= 0 && v <= COLOR_COUNT) &&
     Array.isArray(s.tray) &&
     s.tray.length === TRAY_SIZE &&
-    s.tray.every((t) => t === null || (t && SHAPES[t.shape] && Number.isInteger(t.color))) &&
-    Number.isFinite(s.score) &&
-    Number.isFinite(s.streak) &&
-    Number.isFinite(s.misses)
+    s.tray.every((t) => t === null || (t && SHAPES[t.shape] && Number.isInteger(t.color) && t.color >= 1 && t.color <= COLOR_COUNT)) &&
+    isCount(s.score) &&
+    isCount(s.streak) &&
+    isCount(s.misses) &&
+    (s.best === undefined || isCount(s.best)) &&
+    (s.startBest === undefined || isCount(s.startBest))
   );
+}
+
+const isCount = (n) => Number.isFinite(n) && n >= 0;
+
+// Makes a loaded game safe to resume: refills an empty tray and works out
+// game over afresh, in case it was saved by an older version.
+export function repairState(s, rng = Math.random) {
+  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng);
+  s.gameOver = !trayFits(s).some(Boolean);
+  return s;
 }

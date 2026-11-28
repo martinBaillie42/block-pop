@@ -1,6 +1,6 @@
 // Block Pop — screen, input and animation. Game rules live in logic.js.
 import {
-  SIZE, SHAPES, canPlace, linesCompletedBy, newGame, playMove, trayFits, isValidState,
+  SIZE, SHAPES, canPlace, linesCompletedBy, newGame, playMove, trayFits, isValidState, repairState,
 } from './logic.js';
 
 // ---------- colours ----------
@@ -28,27 +28,25 @@ function storageGet(key) {
 function storageSet(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private mode or full: play on without saving */ }
 }
-function storageRemove(key) {
-  try { localStorage.removeItem(key); } catch { /* ignore */ }
-}
 
 function loadBest() {
   const n = Number(storageGet(BEST_KEY));
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
+// A finished game stays saved (with gameOver set) until a new game starts,
+// so the final score is shown even if the app is closed straight away.
 function loadGame(best) {
   try {
     const saved = JSON.parse(storageGet(SAVE_KEY));
-    if (isValidState(saved) && !saved.gameOver) return { ...saved, best: Math.max(best, saved.best || 0) };
+    if (isValidState(saved)) return repairState({ ...saved, best: Math.max(best, saved.best ?? 0) });
   } catch { /* fall through to a new game */ }
   return newGame(Math.random, best);
 }
 
 function saveGame() {
   storageSet(BEST_KEY, String(state.best));
-  if (state.gameOver) storageRemove(SAVE_KEY);
-  else storageSet(SAVE_KEY, JSON.stringify(state));
+  storageSet(SAVE_KEY, JSON.stringify(state));
 }
 
 // ---------- state ----------
@@ -233,10 +231,7 @@ function drawDragged(now) {
   if (!drag) return;
   const item = state.tray[drag.index];
   const shape = SHAPES[item.shape];
-  const t = reduceMotion ? 1 : Math.min(1, (now - drag.start) / 110);
-  const small = trayCellFor(shape);
-  const cs = small + (L.cell - small) * t;
-  const { x, y } = pieceTopLeft(shape, cs, t);
+  const { x, y, cs } = dragGeometry(shape, now);
   ctx.save();
   ctx.shadowColor = 'rgba(30, 15, 80, 0.35)';
   ctx.shadowBlur = 14;
@@ -245,13 +240,16 @@ function drawDragged(now) {
   ctx.restore();
 }
 
-// Where the dragged piece sits: above the finger so the finger doesn't hide it.
-function pieceTopLeft(shape, cs = L.cell, t = 1) {
-  const lift = drag.lift * t;
-  return {
-    x: drag.x - (shape.width * cs) / 2,
-    y: drag.y - lift - shape.height * cs,
-  };
+// Where the dragged piece is drawn: above the finger so the finger doesn't
+// hide it. For the first moment it grows from tray size and rises.
+// `cx`/`cy` is its centre, which is also what picks the landing cell.
+function dragGeometry(shape, now) {
+  const t = reduceMotion ? 1 : Math.min(1, (now - drag.start) / 110);
+  const small = trayCellFor(shape);
+  const cs = small + (L.cell - small) * t;
+  const cx = drag.x;
+  const cy = drag.y - drag.lift * t - (shape.height * cs) / 2;
+  return { t, cs, cx, cy, x: cx - (shape.width * cs) / 2, y: cy - (shape.height * cs) / 2 };
 }
 
 function drawEffects(now) {
@@ -260,7 +258,12 @@ function drawEffects(now) {
     const t = (now - a.start) / a.duration;
     if (t >= 1) continue;
     keep.push(a);
-    if (t < 0) continue;
+    if (t < 0) {
+      // Cleared blocks are already gone from the board; hold them in place
+      // until their turn to pop so they don't blink out early.
+      if (a.type === 'clear') drawBlock(a.x, a.y, L.cell, a.color);
+      continue;
+    }
     if (a.type === 'clear') {
       const k = easeInBack(t);
       drawBlock(a.x, a.y, L.cell, a.color, 1 - t, 1 + 0.25 * Math.sin(t * Math.PI) - k);
@@ -324,6 +327,7 @@ function frame(now) {
     if (Math.sign(state.score - shownScore) !== Math.sign(diff)) shownScore = state.score;
   }
   updateHud();
+  if (drag) updateTarget(now); // the piece is still growing/rising early in a drag
   draw(now);
   const trayAnimating = now - trayBornAt < 600;
   if (animations.length || drag || trayAnimating || shownScore !== state.score) requestRender();
@@ -345,17 +349,19 @@ function trayIndexAt(x, y) {
   return Math.max(0, Math.min(2, Math.floor((x - L.gutter) / L.slotW)));
 }
 
-function updateTarget() {
+function updateTarget(now = performance.now()) {
   const item = state.tray[drag.index];
   const shape = SHAPES[item.shape];
-  const { x, y } = pieceTopLeft(shape);
-  const col = Math.round((x - L.boardX) / L.cell);
-  const row = Math.round((y - L.boardY) / L.cell);
+  const { cx, cy } = dragGeometry(shape, now);
+  const col = Math.round((cx - (shape.width * L.cell) / 2 - L.boardX) / L.cell);
+  const row = Math.round((cy - (shape.height * L.cell) / 2 - L.boardY) / L.cell);
   drag.target = canPlace(state.board, shape, row, col) ? { row, col } : null;
 }
 
+const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden;
+
 canvas.addEventListener('pointerdown', (e) => {
-  if (drag || state.gameOver || !e.isPrimary) return;
+  if (drag || state.gameOver || !e.isPrimary || overlayOpen()) return;
   const { x, y } = pointerPos(e);
   const index = trayIndexAt(x, y);
   if (index < 0 || !state.tray[index]) return;
@@ -381,9 +387,16 @@ canvas.addEventListener('pointermove', (e) => {
 
 function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.pointerId) return;
+  if (!cancelled) {
+    // Land where the finger actually lifted, not where the last move event was.
+    const { x, y } = pointerPos(e);
+    drag.x = x;
+    drag.y = y;
+    updateTarget();
+  }
   const { index, target } = drag;
   drag = null;
-  if (!cancelled && target) commitMove(index, target.row, target.col);
+  if (!cancelled && target && !overlayOpen()) commitMove(index, target.row, target.col);
   requestRender();
 }
 canvas.addEventListener('pointerup', (e) => endDrag(e, false));
@@ -486,8 +499,17 @@ function startNewGame() {
 
 el('play-again').addEventListener('click', startNewGame);
 el('restart').addEventListener('click', () => {
-  if (state.gameOver || state.score === 0) startNewGame();
-  else el('confirm').hidden = false;
+  if (state.gameOver || state.score === 0) {
+    startNewGame();
+  } else {
+    // Drop any piece being dragged so it can't land behind the dialog.
+    if (drag) {
+      try { canvas.releasePointerCapture(drag.pointerId); } catch { /* ignore */ }
+      drag = null;
+    }
+    el('confirm').hidden = false;
+    requestRender();
+  }
 });
 el('confirm-yes').addEventListener('click', startNewGame);
 el('confirm-no').addEventListener('click', () => { el('confirm').hidden = true; });
@@ -520,13 +542,26 @@ if ('serviceWorker' in navigator) {
   let userAskedToUpdate = false;
   const updateButton = el('update');
 
-  const offerUpdate = (worker) => {
+  const readyText = updateButton.textContent;
+  let updateTimer = 0;
+  const offerUpdate = (reg) => {
     updateButton.hidden = false;
     updateButton.onclick = () => {
+      // Ask whichever version is waiting *now*; an older one may have been replaced.
+      const worker = reg.waiting;
+      saveGame();
+      if (!worker) {
+        window.location.reload();
+        return;
+      }
       userAskedToUpdate = true;
       updateButton.textContent = 'Updating…';
-      saveGame();
       worker.postMessage({ type: 'SKIP_WAITING' });
+      // If the switch doesn't happen, let the player try again.
+      clearTimeout(updateTimer);
+      updateTimer = setTimeout(() => {
+        if (!reloading) updateButton.textContent = readyText;
+      }, 5000);
     };
   };
 
@@ -537,12 +572,12 @@ if ('serviceWorker' in navigator) {
   });
 
   navigator.serviceWorker.register('sw.js').then((reg) => {
-    if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+    if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg);
     reg.addEventListener('updatefound', () => {
       const worker = reg.installing;
       if (!worker) return;
       worker.addEventListener('statechange', () => {
-        if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(worker);
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(reg);
       });
     });
     // Home-screen apps can stay open for days; check for a new version

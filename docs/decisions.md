@@ -71,7 +71,7 @@
 
 ## Saving
 - **Date:** 2026-11-28
-- **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. The restart button asks before throwing away a game with points.
+- **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. A finished game stays saved until a new one starts, so the final score still shows if the app is closed right after the last move. A loaded game is checked first: an empty tray is refilled and game over is worked out again. The restart button asks before throwing away a game with points.
 
 ## Offline and updates
 - **Date:** 2026-11-28
