@@ -22,6 +22,9 @@ const SHAPE_DEFS = [
   // squares
   { id: 'sq2', w: 4, rows: ['##', '##'] },
   { id: 'sq3', w: 1.5, rows: ['###', '###', '###'] },
+  // rectangles (6 blocks)
+  { id: 'rect3x2', w: 1.5, rows: ['###', '###'] },
+  { id: 'rect2x3', w: 1.5, rows: ['##', '##', '##'] },
   // small corners (3 blocks)
   { id: 'c3a', w: 1.5, rows: ['##', '#.'] },
   { id: 'c3b', w: 1.5, rows: ['##', '.#'] },

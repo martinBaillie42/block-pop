@@ -21,7 +21,7 @@ const DOT = { id: 'test-dot', cells: [[0, 0]], width: 1, height: 1 };
 
 test('no single block or bars shorter than 4 are dealt', () => {
   for (const id of ['dot', 'bar2h', 'bar2v', 'bar3h', 'bar3v']) assert.equal(SHAPES[id], undefined, id);
-  assert.equal(Object.keys(SHAPES).length, 30);
+  assert.equal(Object.keys(SHAPES).length, 32);
 });
 
 test('shapes are well formed', () => {
@@ -30,6 +30,9 @@ test('shapes are well formed', () => {
     for (const [r, c] of s.cells) assert.ok(r < s.height && c < s.width, s.id);
   }
   assert.equal(SHAPES.sq3.cells.length, 9);
+  assert.equal(SHAPES.rect3x2.width, 3);
+  assert.equal(SHAPES.rect3x2.height, 2);
+  assert.equal(SHAPES.rect2x3.cells.length, 6);
   assert.equal(SHAPES.bar5h.width, 5);
 });
 
