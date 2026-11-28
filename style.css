@@ -1,7 +1,7 @@
 :root {
   --bg: #bfe3ff;
-  --ink: #0a2260;
-  --ink-soft: #1f4fae;
+  --ink: #ffffff;
+  --ink-soft: #ffffff;
   --black: #000000;
   --card: #ffffff;
   --card-ink: #000000;
@@ -75,7 +75,7 @@ body {
 #score.bump { animation: bump 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
 @keyframes bump {
   0% { transform: scale(1); color: var(--ink); }
-  25% { transform: scale(1.45) rotate(-6deg); color: var(--red); }
+  25% { transform: scale(1.45) rotate(-6deg); color: var(--yellow); }
   100% { transform: scale(1) rotate(0); color: var(--ink); }
 }
 
