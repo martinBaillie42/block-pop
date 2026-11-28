@@ -31,18 +31,29 @@ async function main() {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
+    // Dismiss "Tap anywhere to play" (it blocks play) by tapping the blank space at the bottom.
+    async function tapToPlay(p) {
+      if (!(await p.evaluate(() => window.blockPop.tapHint))) return;
+      const blank = await p.evaluate(() => {
+        const r = document.getElementById('game').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.bottom - 10 };
+      });
+      // Chrome's touch emulation drops the click from the first tap after a
+      // drag it didn't use, so tap again if the first one doesn't land.
+      for (let i = 0; i < 3 && (await p.evaluate(() => window.blockPop.tapHint)); i++) {
+        await p.touchscreen.tap(blank.x, blank.y);
+        await p.waitForTimeout(100);
+      }
+      assert.equal(await p.evaluate(() => window.blockPop.tapHint), false, 'tap message gone after a tap');
+    }
+
     await page.goto(URL);
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     await page.waitForTimeout(700);
     // "Tap anywhere to play" shows until the first tap, which starts the sound.
     assert.equal(await page.evaluate(() => window.blockPop.tapHint), true, 'tap message shown on first open');
     await page.screenshot({ path: path.join(SHOTS, '1-start.png') });
-    const blank = await page.evaluate(() => {
-      const r = document.getElementById('game').getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.bottom - 10 };
-    });
-    await page.touchscreen.tap(blank.x, blank.y);
-    await page.waitForTimeout(100);
+    await tapToPlay(page);
     assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'tap message gone after the first tap');
     assert.equal(await page.evaluate(async () => (await import('./js/sound.js')).needsTap()), false, 'sound running after the tap');
 
@@ -118,6 +129,7 @@ async function main() {
     assert.equal(await page.evaluate(() => window.blockPop.sounds.length), countMuted, 'no sounds while muted');
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     assert.ok(await page.evaluate(() => document.getElementById('sound').classList.contains('muted')), 'still muted after reload');
     assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'no tap message when sound is off');
     await page.tap('#sound');
@@ -201,6 +213,23 @@ async function main() {
     assert.equal(JSON.parse(restored).score, JSON.parse(saved).score, 'score restored');
     assert.deepEqual(JSON.parse(restored).board, JSON.parse(saved).board, 'board restored');
 
+    // 5b) After opening again, "Tap anywhere to play" blocks play until a tap.
+    assert.equal(await page.evaluate(() => window.blockPop.tapHint), true, 'tap message back after reopening');
+    await page.evaluate(async () => {
+      window.__logic = await import('./js/logic.js');
+      window.__shapeSize = (id) => ({ w: window.__logic.SHAPES[id].width, h: window.__logic.SHAPES[id].height });
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      s.tray = [{ shape: 'sq2', color: 1 }, { shape: 'sq2', color: 2 }, { shape: 'sq2', color: 3 }];
+    });
+    await touchDrag(0, 0, 0);
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.ok(st.tray[0] && st.board.every((v) => v === 0), 'piece not placed before the first tap');
+    await tapToPlay(page);
+    await touchDrag(0, 0, 0);
+    st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    assert.equal(st.tray[0], null, 'piece placed after the first tap');
+
     // 6) Game over: nothing in the tray fits.
     await page.evaluate(async () => {
       window.__logic = await import('./js/logic.js');
@@ -239,6 +268,7 @@ async function main() {
     });
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.ok(st.tray.every(Boolean), 'empty tray refilled on load');
 
@@ -254,6 +284,7 @@ async function main() {
     });
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.equal(st.score, 77, 'old saved game kept');
     assert.equal(st.board[63], 4, 'old board kept');
@@ -278,6 +309,7 @@ async function main() {
     await context.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     assert.equal(await page.title(), 'Block Pop');
     await context.setOffline(false);
 
@@ -291,6 +323,7 @@ async function main() {
     const scoreBefore = await page.evaluate(() => window.blockPop.state.score);
     await Promise.all([page.waitForNavigation(), page.tap('#update')]);
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     const keys = await page.evaluate(() => caches.keys());
     assert.deepEqual(keys, ['block-pop-test-next'], 'old cache removed');
     const css = await page.evaluate(() => fetch('style.css').then((r) => r.text()));
@@ -303,6 +336,7 @@ async function main() {
     p2.on('pageerror', (e) => errors.push(String(e)));
     await p2.goto(URL);
     await p2.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(p2);
     await p2.waitForTimeout(700);
     const L = await p2.evaluate(() => window.blockPop.layout);
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
@@ -317,6 +351,7 @@ async function main() {
     p3.on('pageerror', (e) => errors.push(String(e)));
     await p3.goto(URL);
     await p3.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(p3);
     const cdp3 = await c3.newCDPSession(p3);
     await p3.evaluate(() => {
       const s = window.blockPop.state;

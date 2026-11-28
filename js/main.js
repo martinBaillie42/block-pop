@@ -432,7 +432,8 @@ function drawText(a, t) {
 }
 
 // "Tap anywhere to play", in the empty space under the tray, while the game
-// is waiting for the tap iPhone needs before it lets the sound start.
+// is waiting for the tap iPhone needs before it lets the sound start. Pieces
+// can't be picked up until then.
 let tapHint = false;
 function drawTapHint() {
   if (!tapHint) return;
@@ -561,7 +562,8 @@ function updateTarget(now = performance.now()) {
 const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden;
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (drag || state.gameOver || !e.isPrimary || overlayOpen()) return;
+  // While "Tap anywhere to play" shows, pieces stay put until that first tap.
+  if (drag || tapHint || state.gameOver || !e.isPrimary || overlayOpen()) return;
   const { x, y } = pointerPos(e);
   const index = trayIndexAt(x, y);
   if (index < 0 || !state.tray[index]) return;
