@@ -8,7 +8,14 @@ import * as sound from './sound.js';
 // Index 0 is unused (empty cell). Indexes 1–7 match COLOR_COUNT in logic.js.
 // Bold, flat primaries: red, blue, yellow, green, orange, purple, cyan.
 const COLORS = [null, '#ff1f2d', '#1f6bff', '#ffe100', '#00c43a', '#ff7a00', '#a426ff', '#00d2ff'];
-const SHADES = COLORS.map((c) => (c ? { base: c, dark: mix(c, '#000000', 0.42), light: mix(c, '#ffffff', 0.55) } : null));
+const SHADES = COLORS.map((c) => (c ? {
+  base: c,
+  top: mix(c, '#ffffff', 0.5),
+  left: mix(c, '#ffffff', 0.18),
+  right: mix(c, '#000000', 0.16),
+  bottom: mix(c, '#000000', 0.34),
+  edge: mix(c, '#000000', 0.62),
+} : null));
 const PANEL = '#123a8c';
 const PANEL_EDGE = '#0a2260';
 const EMPTY_CELL = '#1f4fae';
@@ -124,27 +131,32 @@ function slotCenter(i) {
 // ---------- drawing ----------
 // Everything is square: no rounded corners anywhere.
 
-// A flat square block with a black outline and a hard bevel:
-// light top-left edge, dark bottom-right edge.
+// A square block with a thin dark outline and a four-sided bevel:
+// a pale top edge, a slightly light left edge, a slightly dark right edge
+// and a darker bottom edge, around a flat face in the block's own colour.
 function bevelSquare(bx, by, bs, shade) {
-  const ow = Math.max(1, bs * 0.06);
-  ctx.fillStyle = '#000';
+  const ow = Math.max(1, bs * 0.03);
+  ctx.fillStyle = shade.edge;
   ctx.fillRect(bx, by, bs, bs);
-  const ix = bx + ow;
-  const iy = by + ow;
-  const is = bs - ow * 2;
-  const b = is * 0.16;
-  ctx.fillStyle = shade.light;
-  ctx.fillRect(ix, iy, is, is);
-  ctx.fillStyle = shade.dark;
-  ctx.beginPath();
-  ctx.moveTo(ix + is, iy);
-  ctx.lineTo(ix + is, iy + is);
-  ctx.lineTo(ix, iy + is);
-  ctx.closePath();
-  ctx.fill();
+  const x0 = bx + ow;
+  const y0 = by + ow;
+  const x1 = bx + bs - ow;
+  const y1 = by + bs - ow;
+  const b = (bs - ow * 2) * 0.11;
+  const side = (color, pts) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(pts[0], pts[1]);
+    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+    ctx.closePath();
+    ctx.fill();
+  };
+  side(shade.top, [x0, y0, x1, y0, x1 - b, y0 + b, x0 + b, y0 + b]);
+  side(shade.bottom, [x0, y1, x1, y1, x1 - b, y1 - b, x0 + b, y1 - b]);
+  side(shade.left, [x0, y0, x0 + b, y0 + b, x0 + b, y1 - b, x0, y1]);
+  side(shade.right, [x1, y0, x1, y1, x1 - b, y1 - b, x1 - b, y0 + b]);
   ctx.fillStyle = shade.base;
-  ctx.fillRect(ix + b, iy + b, is - b * 2, is - b * 2);
+  ctx.fillRect(x0 + b, y0 + b, x1 - x0 - b * 2, y1 - y0 - b * 2);
 }
 
 function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0) {

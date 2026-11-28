@@ -3,7 +3,7 @@
 //
 // RELEASE CHECKLIST: change VERSION whenever any file in ASSETS changes.
 // A new VERSION is what makes phones notice the update.
-const VERSION = '2026-11-28.12';
+const VERSION = '2026-11-28.13';
 const CACHE = `block-pop-${VERSION}`;
 const ASSETS = [
   './',
