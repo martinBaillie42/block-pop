@@ -97,7 +97,7 @@ function layout() {
   const trayH = Math.min(Math.max(trayCell * 5.2, cell * 3), Math.max(cell * 2.4, h - boardSize - 40));
   const gap = Math.max(28, cell * 0.55); // room for the board panel's border and shadow
   const total = boardSize + gap + trayH;
-  const top = Math.max(8, (h - total) * 0.45);
+  const top = Math.max(11, (h - total) * 0.45); // clear of the board panel's border
   L = {
     w, h: fullH, cell, boardSize, slotW, trayCell, trayH,
     boardX: Math.round((w - boardSize) / 2),
@@ -323,17 +323,23 @@ function drawEffects(now, layer) {
       if (t < flashFor) {
         // Swell up and flash white...
         const k = t / flashFor;
-        drawBlock(a.x, a.y, L.cell, a.color, 1, 1 + 0.25 * k);
+        const swell = reduceMotion ? 1 : 1 + 0.25 * k;
+        drawBlock(a.x, a.y, L.cell, a.color, 1, swell);
         ctx.fillStyle = `rgba(255,255,255,${0.9 * k})`;
-        const s = L.cell * (1 + 0.25 * k);
+        const s = L.cell * swell;
         ctx.fillRect(a.x + (L.cell - s) / 2, a.y + (L.cell - s) / 2, s, s);
       } else {
         // ...then get blasted off the board, tumbling, under gravity.
         const k = (t - flashFor) / (1 - flashFor);
         const ft = sec - flashFor * (a.duration / 1000);
         const x = a.x + a.vx * ft;
-        const y = a.y + a.vy * ft + GRAVITY * ft * ft;
-        drawBlock(x, y, L.cell, a.color, 1 - k * k, 1.25 - 0.6 * k, a.spin * ft);
+        if (reduceMotion) {
+          // Reduce Motion: no falling or shrinking, just fade out in place.
+          drawBlock(a.x, a.y, L.cell, a.color, 1 - k);
+        } else {
+          const y = a.y + a.vy * ft + GRAVITY * ft * ft;
+          drawBlock(x, y, L.cell, a.color, 1 - k * k, 1.25 - 0.6 * k, a.spin * ft);
+        }
       }
     } else if (a.type === 'beam') {
       // A laser bar along the cleared line that blasts wider and fades.
@@ -344,13 +350,13 @@ function drawEffects(now, layer) {
       ctx.fillStyle = SHADES[a.color].base;
       const mid = a.pos + L.cell / 2;
       if (a.row) {
-        ctx.fillRect(0, mid - thick / 2, L.w, thick);
+        ctx.fillRect(-L.w, mid - thick / 2, L.w * 3, thick);
         ctx.fillStyle = '#fff';
-        ctx.fillRect(0, mid - core / 2, L.w, core);
+        ctx.fillRect(-L.w, mid - core / 2, L.w * 3, core);
       } else {
-        ctx.fillRect(mid - thick / 2, 0, thick, L.h);
+        ctx.fillRect(mid - thick / 2, -L.h, thick, L.h * 3);
         ctx.fillStyle = '#fff';
-        ctx.fillRect(mid - core / 2, 0, core, L.h);
+        ctx.fillRect(mid - core / 2, -L.h, core, L.h * 3);
       }
       ctx.globalAlpha = 1;
     } else if (a.type === 'ring') {
@@ -427,7 +433,7 @@ function startShake(mag, duration) {
   const now = performance.now();
   // A bigger shake replaces a fading one; a smaller one doesn't cut it short.
   if (shake) {
-    const left = shake.mag * (1 - (now - shake.start) / shake.duration) ** 2;
+    const left = shake.mag * (1 - Math.min(1, (now - shake.start) / shake.duration)) ** 2;
     if (left > mag) return;
   }
   shake = { start: now, duration, mag };
