@@ -19,3 +19,6 @@ When a new decision is made, record it in `docs/decisions.md`.
 - Includes an "update available" check so the installed copy picks up new deploys.
 - No ads, no tracking, no third-party scripts.
 - Keep it simple: static files only, no backend.
+
+## Naming
+- Never use another existing game's name in branch names, commit messages, code, docs or file names. This repo is public. Name branches after the work, e.g. `claude/bold-look-screen-shake`.
