@@ -2,6 +2,7 @@
 import {
   SIZE, SHAPES, canPlace, linesCompletedBy, newGame, playMove, trayFits, isValidState, repairState,
 } from './logic.js';
+import * as sound from './sound.js';
 
 // ---------- colours ----------
 // Index 0 is unused (empty cell). Indexes 1–7 match COLOR_COUNT in logic.js.
@@ -498,7 +499,12 @@ function frame(now) {
 }
 
 function updateHud() {
-  scoreEl.textContent = String(shownScore);
+  const text = String(shownScore);
+  if (scoreEl.textContent !== text) {
+    scoreEl.textContent = text;
+    scoreEl.classList.toggle('long', text.length === 5);
+    scoreEl.classList.toggle('longer', text.length >= 6);
+  }
   bestEl.textContent = String(state.best);
 }
 
@@ -535,6 +541,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // pointer is precise enough to drag the piece from just above it.
   const lift = e.pointerType === 'mouse' ? L.cell * 0.25 : L.cell * 1.4;
   drag = { index, x, y, lift, start: performance.now(), target: null, pointerId: e.pointerId, vx: 0, tilt: 0 };
+  sound.play('pickup');
   updateTarget();
   requestRender();
 });
@@ -562,6 +569,7 @@ function endDrag(e, cancelled) {
   const { index, target } = drag;
   drag = null;
   if (!cancelled && target && !overlayOpen()) commitMove(index, target.row, target.col);
+  else if (!cancelled) sound.play('putBack');
   requestRender();
 }
 canvas.addEventListener('pointerup', (e) => endDrag(e, false));
@@ -600,6 +608,13 @@ function commitMove(index, row, col) {
 
   const cx = boardX + (col + move.shape.width / 2) * cell;
   const cy = boardY + (row + move.shape.height / 2) * cell;
+
+  // Sounds, timed to match the animations below.
+  sound.play('place', { blocks: move.shape.cells.length });
+  if (move.lines > 0) sound.play('clear', { lines: move.lines, streak: move.streak }, 0.03);
+  if (move.boardCleared) sound.play('allClear', null, 0.12);
+  if (move.lines > 0 && move.streak >= 2) sound.play('combo', { streak: move.streak }, 0.22);
+  if (move.dealt && !move.gameOver) sound.play('deal', null, move.lines > 0 ? 0.35 : 0.08);
 
   if (move.lines > 0) {
     const big = move.lines >= 2 || move.boardCleared;
@@ -693,7 +708,7 @@ function commitMove(index, row, col) {
 
   if (move.gameOver) {
     clearTimeout(gameOverTimer);
-    gameOverTimer = setTimeout(showGameOver, 1100);
+    gameOverTimer = setTimeout(endGame, 1100);
   }
   requestRender();
 }
@@ -702,8 +717,18 @@ function commitMove(index, row, col) {
 function showGameOver() {
   el('final-score').textContent = String(state.score);
   el('final-best').textContent = String(state.best);
-  el('new-best').hidden = !(state.score > 0 && state.score > (state.startBest ?? state.best));
+  const newBest = state.score > 0 && state.score > (state.startBest ?? state.best);
+  el('new-best').hidden = !newBest;
   el('gameover').hidden = false;
+}
+
+// The sound only plays when the game ends during play, not when a finished
+// game is shown again on launch.
+function endGame() {
+  const newBest = state.score > 0 && state.score > (state.startBest ?? state.best);
+  sound.play('gameOver');
+  if (newBest) sound.play('newBest', null, 1.5);
+  showGameOver();
 }
 
 function startNewGame() {
@@ -719,6 +744,7 @@ function startNewGame() {
   saveGame();
   el('gameover').hidden = true;
   el('confirm').hidden = true;
+  sound.play('deal');
   requestRender();
 }
 
@@ -738,6 +764,25 @@ el('restart').addEventListener('click', () => {
 });
 el('confirm-yes').addEventListener('click', startNewGame);
 el('confirm-no').addEventListener('click', () => { el('confirm').hidden = true; });
+
+// ---------- sound ----------
+// iOS only lets audio start inside a tap, so every touch unlocks it.
+for (const type of ['pointerdown', 'touchend', 'click']) {
+  document.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+}
+const soundButton = el('sound');
+function showSoundButton() {
+  const muted = sound.isMuted();
+  soundButton.classList.toggle('muted', muted);
+  soundButton.setAttribute('aria-pressed', String(!muted));
+  soundButton.setAttribute('aria-label', muted ? 'Sound off. Tap to turn on' : 'Sound on. Tap to turn off');
+}
+soundButton.addEventListener('click', () => {
+  sound.setMuted(!sound.isMuted());
+  showSoundButton();
+});
+showSoundButton();
+for (const id of ['restart', 'confirm-no']) el(id).addEventListener('click', () => sound.play('tap'));
 
 // ---------- start ----------
 function relayout() {
@@ -762,6 +807,7 @@ window.blockPop = {
   get layout() { return L; },
   slotCenter: (i) => slotCenter(i),
   newGame: startNewGame,
+  sounds: sound.played,
 };
 
 // ---------- offline + updates ----------

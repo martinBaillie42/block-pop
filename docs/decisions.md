@@ -71,8 +71,19 @@
   - **Line clears go big:** the screen (board, tray and score bar) **shakes**, harder for more lines and hardest for an all clear; laser beams shoot along each cleared line across the whole screen; the screen flashes white; square shockwaves spin out from the piece; every cleared block swells, flashes white and is blasted off the board, tumbling under gravity, in a ripple outwards from the piece; confetti flies everywhere; the score jumps. A word slams in for every clear ("POP!", "BAM!", "WOW!", "BOOM!" for one line; "GREAT!", "AMAZING!", "INCREDIBLE!", "UNREAL!" for more; "ALL CLEAR!"), plus "COMBO xN" on a streak.
   - If the phone has **Reduce Motion** on, there's no shake, flying blocks, confetti, or shockwaves; blocks simply fade out with a short flash.
   - Pieces in the tray that can't fit anywhere are greyed out, as a hint.
-  - No sound yet (deferred). iPhone Safari has no vibration API, so no haptics.
+  - Sound effects: see **Sound** below. iPhone Safari has no vibration API, so no haptics.
 - **Why:** Martin asked for a more dynamic design, more primary colours, no rounded corners, a screen shake on line clears and a much more over-the-top clear animation. Big flat blocks with strong outlines are still easy for a child to see and grab, and the ghost and line flicker make it clear what will happen before letting go.
+
+## Sound
+- **Date:** 2026-11-28
+- **Decision:**
+  - Every sound is **made in code** with the Web Audio API (`js/sound.js`), with no sound files. Nothing extra to download or cache, it works offline, and it needs no third-party scripts.
+  - Sounds: a blip on picking up a piece, a boing when it's dropped off the board and goes back, a thunk on placing (deeper for bigger pieces), and a laser zap, a ripple of pops and a rising jingle on a line clear (longer and higher for more lines, with a boom for two or more). A streak raises the pitch of the clear and adds a climbing "whoop". An all clear adds a boom and a trumpet fanfare. A new set of pieces whooshes and ticks in. Game over plays a gentle, silly "wah wah wahhh", followed by a sparkly run if it's a new best score.
+  - A **sound on/off button** (speaker icon) sits next to the restart button. The choice is saved on the phone. Turning sound on plays a short "ding-ding" so it's clear it worked.
+  - iPhone only allows audio to start inside a tap, so every touch wakes the audio up. The game respects the Ring/Silent switch and mixes with any music already playing, like other games.
+  - A compressor sits after the master volume so lots of sounds at once (a big clear plus a combo) don't distort. Small, frequent sounds (pick up, place) are quieter than the big moments.
+  - To make room for the second button on small phones (iPhone SE), the buttons shrink slightly below 360px wide, and the score text shrinks once it reaches 5 digits.
+- **Why:** Martin asked for sounds. Making them in code keeps the game small and offline-friendly, and lets each sound change with the size of the clear and the streak, so bigger moves sound bigger. The mute button means it can be played quietly without finding the silent switch.
 
 ## Saving
 - **Date:** 2026-11-28
@@ -88,4 +99,4 @@
 
 ## Testing
 - **Date:** 2026-11-28
-- **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start and the update banner. Run both before pushing.
+- **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start, the update banner and sound (the right sounds play, mute works and is saved, and every sound renders audibly without clipping). Run both before pushing.

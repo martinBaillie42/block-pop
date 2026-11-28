@@ -90,6 +90,49 @@ async function main() {
     await page.waitForTimeout(120);
     await page.screenshot({ path: path.join(SHOTS, '2-clearing.png') });
 
+    // 1b) Sounds: the clear played the right ones, mute works and is remembered,
+    // and every sound renders to audible, undistorted audio.
+    let sounds = await page.evaluate(() => [...window.blockPop.sounds]);
+    for (const name of ['place', 'clear', 'allClear']) assert.ok(sounds.includes(name), `${name} sound played`);
+    await page.waitForTimeout(900); // let the screen shake settle before tapping the score bar
+    await page.tap('#sound');
+    assert.equal(await page.evaluate(() => localStorage.getItem('blockpop.muted')), '1', 'mute saved');
+    assert.ok(await page.evaluate(() => document.getElementById('sound').classList.contains('muted')), 'button shows muted');
+    const countMuted = await page.evaluate(() => window.blockPop.sounds.length);
+    await page.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      s.tray = [{ shape: 'sq2', color: 1 }, { shape: 'sq2', color: 2 }, { shape: 'sq2', color: 3 }];
+    });
+    await touchDrag(0, 0, 0);
+    assert.equal(await page.evaluate(() => window.blockPop.sounds.length), countMuted, 'no sounds while muted');
+    await page.reload();
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.ok(await page.evaluate(() => document.getElementById('sound').classList.contains('muted')), 'still muted after reload');
+    await page.tap('#sound');
+    sounds = await page.evaluate(() => [...window.blockPop.sounds]);
+    assert.ok(sounds.includes('soundOn'), 'sound-on chime played');
+    const levels = await page.evaluate(async () => {
+      const { SOUNDS, makeOutput } = await import('./js/sound.js');
+      const out = {};
+      for (const name of Object.keys(SOUNDS)) {
+        const ctx = new OfflineAudioContext(1, 44100 * 2.5, 44100);
+        SOUNDS[name](makeOutput(ctx), 0.01, { lines: 3, streak: 4, blocks: 9 });
+        const data = (await ctx.startRendering()).getChannelData(0);
+        let peak = 0;
+        for (const v of data) peak = Math.max(peak, Math.abs(v));
+        out[name] = peak;
+      }
+      return out;
+    });
+    for (const [name, peak] of Object.entries(levels)) {
+      assert.ok(peak > 0.05 && peak <= 1, `${name} sound is audible and not clipping (peak ${peak.toFixed(3)})`);
+    }
+    await page.evaluate(async () => {
+      window.__logic = await import('./js/logic.js');
+      window.__shapeSize = (id) => ({ w: window.__logic.SHAPES[id].width, h: window.__logic.SHAPES[id].height });
+    });
+
     // 2) Dropping off the board does nothing.
     const { start } = await fingerFor(1, 0, 0, 1.4);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y, id: 1 }] });

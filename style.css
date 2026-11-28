@@ -47,6 +47,7 @@ body {
 #hud {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: 8px;
   align-items: center;
   padding: 10px 16px 0;
   min-height: 76px;
@@ -72,6 +73,9 @@ body {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* Long scores shrink so they still fit beside the buttons. */
+#score.long { font-size: 44px; }
+#score.longer { font-size: 37px; }
 #score.bump { animation: bump 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
 @keyframes bump {
   0% { transform: scale(1); color: var(--ink); }
@@ -91,6 +95,40 @@ body {
   cursor: pointer;
 }
 #restart:active { transform: scale(0.9); }
+
+.hud-buttons { display: flex; gap: 10px; }
+#sound {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 3px solid var(--black);
+  background: var(--yellow);
+  color: var(--black);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#sound:active { transform: scale(0.9); }
+#sound svg { width: 28px; height: 28px; }
+#sound .speaker { fill: currentColor; }
+#sound .waves, #sound .cross { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: square; }
+#sound .cross { display: none; }
+#sound.muted { background: #ffffff; }
+#sound.muted .waves { display: none; }
+#sound.muted .cross { display: inline; }
+
+/* Small phones: smaller buttons so a long score still fits beside them. */
+@media (max-width: 360px) {
+  .hud-buttons { gap: 6px; }
+  #sound, #restart { width: 40px; height: 40px; }
+  #restart { font-size: 22px; }
+  #sound svg { width: 24px; height: 24px; }
+  .hud-small { font-size: 20px; }
+  #score { font-size: 44px; }
+  #score.long { font-size: 36px; }
+  #score.longer { font-size: 30px; }
+}
 
 #stage {
   position: relative;
