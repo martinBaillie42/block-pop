@@ -42,6 +42,11 @@ function loadBest() {
 function loadGame(best) {
   try {
     const saved = JSON.parse(storageGet(SAVE_KEY));
+    // A saved tray may hold a shape a later version removed: deal a fresh
+    // tray (repairState refills an empty one) rather than lose the game.
+    if (saved && Array.isArray(saved.tray) && saved.tray.some((t) => t && !SHAPES[t.shape])) {
+      saved.tray = saved.tray.map(() => null);
+    }
     if (isValidState(saved)) return repairState({ ...saved, best: Math.max(best, saved.best ?? 0) });
   } catch { /* fall through to a new game */ }
   return newGame(Math.random, best);

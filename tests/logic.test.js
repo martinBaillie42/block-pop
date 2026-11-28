@@ -16,6 +16,13 @@ function rng(seed = 1) {
 
 const fillRow = (b, r, except = -1) => { for (let c = 0; c < SIZE; c++) if (c !== except) b[r * SIZE + c] = 1; };
 const fillCol = (b, c, except = -1) => { for (let r = 0; r < SIZE; r++) if (r !== except) b[r * SIZE + c] = 1; };
+// A one-cell shape for testing the board logic directly (not dealt in play).
+const DOT = { id: 'test-dot', cells: [[0, 0]], width: 1, height: 1 };
+
+test('no single block or bars shorter than 4 are dealt', () => {
+  for (const id of ['dot', 'bar2h', 'bar2v', 'bar3h', 'bar3v']) assert.equal(SHAPES[id], undefined, id);
+  assert.equal(Object.keys(SHAPES).length, 32);
+});
 
 test('shapes are well formed', () => {
   for (const s of Object.values(SHAPES)) {
@@ -23,6 +30,9 @@ test('shapes are well formed', () => {
     for (const [r, c] of s.cells) assert.ok(r < s.height && c < s.width, s.id);
   }
   assert.equal(SHAPES.sq3.cells.length, 9);
+  assert.equal(SHAPES.rect3x2.width, 3);
+  assert.equal(SHAPES.rect3x2.height, 2);
+  assert.equal(SHAPES.rect2x3.cells.length, 6);
   assert.equal(SHAPES.bar5h.width, 5);
 });
 
@@ -30,7 +40,7 @@ test('canPlace respects edges and filled cells', () => {
   const b = createBoard();
   assert.ok(canPlace(b, SHAPES.bar5h, 0, 3));
   assert.ok(!canPlace(b, SHAPES.bar5h, 0, 4));
-  assert.ok(!canPlace(b, SHAPES.dot, -1, 0));
+  assert.ok(!canPlace(b, SHAPES.sq2, -1, 0));
   b[0] = 1;
   assert.ok(!canPlace(b, SHAPES.sq2, 0, 0));
   assert.ok(canPlace(b, SHAPES.c3d, 0, 0)); // '.#' / '##' leaves top-left empty
@@ -39,7 +49,7 @@ test('canPlace respects edges and filled cells', () => {
 test('a full row clears', () => {
   const b = createBoard();
   fillRow(b, 7, 3);
-  const res = placeAndClear(b, SHAPES.dot, 7, 3, 2);
+  const res = placeAndClear(b, DOT, 7, 3, 2);
   assert.deepEqual(res.rows, [7]);
   assert.equal(res.lines, 1);
   assert.equal(res.cleared.length, 8);
@@ -50,7 +60,7 @@ test('a row and column clear together without double-counting the shared cell', 
   const b = createBoard();
   fillRow(b, 2, 5);
   fillCol(b, 5, 2);
-  const res = placeAndClear(b, SHAPES.dot, 2, 5);
+  const res = placeAndClear(b, DOT, 2, 5);
   assert.deepEqual(res.rows, [2]);
   assert.deepEqual(res.cols, [5]);
   assert.equal(res.lines, 2);
@@ -67,28 +77,27 @@ test('scoring', () => {
 
 test('streak grows on back-to-back clears and survives two misses', () => {
   const state = newGame(rng(5));
-  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }];
-  fillRow(state.board, 0, 0);
-  fillRow(state.board, 1, 0);
+  state.tray = [{ shape: 'bar4h', color: 1 }, { shape: 'bar4h', color: 1 }, { shape: 'bar4h', color: 1 }];
+  for (let c = 4; c < SIZE; c++) state.board[c] = state.board[SIZE + c] = 1; // rows 0 and 1, right half
   let m = playMove(state, 0, 0, 0);
   assert.equal(m.streak, 1);
-  assert.equal(m.points, 1 + 20);
+  assert.equal(m.points, 4 + 20);
   m = playMove(state, 1, 1, 0);
   assert.equal(m.streak, 2);
-  assert.equal(m.points, 1 + 40 + 300); // board now empty
+  assert.equal(m.points, 4 + 40 + 300); // board now empty
   assert.ok(m.boardCleared);
   assert.ok(!m.dealt); // one piece still in the tray
-  assert.equal(state.score, 21 + 341);
+  assert.equal(state.score, 24 + 344);
 });
 
 test('streak resets after three placements without a clear', () => {
   const state = newGame(rng(7));
   state.streak = 4;
-  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }, { shape: 'dot', color: 1 }];
-  playMove(state, 0, 4, 4);
-  playMove(state, 1, 4, 5);
+  state.tray = [{ shape: 'bar4h', color: 1 }, { shape: 'bar4h', color: 1 }, { shape: 'bar4h', color: 1 }];
+  playMove(state, 0, 4, 0);
+  playMove(state, 1, 5, 0);
   assert.equal(state.streak, 4);
-  playMove(state, 2, 4, 6);
+  playMove(state, 2, 6, 0);
   assert.equal(state.streak, 0);
 });
 
@@ -104,14 +113,14 @@ test('illegal moves are rejected and leave state alone', () => {
 
 test('canPlaceAll finds an order that works', () => {
   // Row 0 empty; the rest is full apart from scattered single holes, one or
-  // more in every row and column. A 1x5 bar and a 1x3 bar complete row 0;
-  // the 1x4 bar only fits once that row has cleared.
+  // more in every row and column. Two 1x4 bars complete row 0; the 1x5 bar
+  // only fits once that row has cleared.
   const b = new Array(SIZE * SIZE).fill(1);
   for (let c = 0; c < SIZE; c++) b[c] = 0;
   b[1 * SIZE + 0] = 0;
   b[1 * SIZE + 7] = 0;
   for (let r = 2; r < SIZE; r++) b[r * SIZE + r - 1] = 0;
-  assert.ok(canPlaceAll(b, [SHAPES.bar5h, SHAPES.bar3h, SHAPES.bar4h]));
+  assert.ok(canPlaceAll(b, [SHAPES.bar5h, SHAPES.bar4h, SHAPES.bar4h]));
   assert.ok(!canPlaceAll(b, [SHAPES.bar5h, SHAPES.bar5h]));
 });
 
@@ -137,10 +146,12 @@ test('dealt trays fit on a crowded board when possible', () => {
 
 test('game over when nothing in the tray fits', () => {
   const state = newGame(rng(4));
-  // Full board except the diagonal, so no line is complete yet.
+  // Full board except the diagonal and the two cells beside the top-left
+  // corner, so no line is complete yet. The small corner fills row 0 and column 0.
   state.board = new Array(SIZE * SIZE).fill(1);
   for (let i = 0; i < SIZE; i++) state.board[i * SIZE + i] = 0;
-  state.tray = [{ shape: 'dot', color: 1 }, { shape: 'sq3', color: 1 }, { shape: 'sq3', color: 1 }];
+  state.board[1] = state.board[SIZE] = 0;
+  state.tray = [{ shape: 'c3a', color: 1 }, { shape: 'sq3', color: 1 }, { shape: 'sq3', color: 1 }];
   const m = playMove(state, 0, 0, 0);
   assert.ok(m);
   assert.ok(m.gameOver);
@@ -185,8 +196,8 @@ test('isValidState rejects junk', () => {
 
 test('isValidState rejects out-of-range colours and bad best scores', () => {
   const s = newGame(rng(1));
-  assert.ok(!isValidState({ ...s, tray: [{ shape: 'dot', color: 0 }, null, null] }));
-  assert.ok(!isValidState({ ...s, tray: [{ shape: 'dot', color: 12 }, null, null] }));
+  assert.ok(!isValidState({ ...s, tray: [{ shape: 'sq2', color: 0 }, null, null] }));
+  assert.ok(!isValidState({ ...s, tray: [{ shape: 'sq2', color: 12 }, null, null] }));
   assert.ok(!isValidState({ ...s, best: 'x' }));
   assert.ok(!isValidState({ ...s, startBest: -5 }));
   assert.ok(!isValidState({ ...s, score: -1 }));

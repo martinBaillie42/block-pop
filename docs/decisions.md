@@ -52,11 +52,13 @@
 ## Piece dealing
 - **Date:** 2026-11-28
 - **Decision:**
-  - 35 shapes (each orientation is its own shape since there's no rotation): single, bars of 2–5, 2×2 and 3×3 squares, small and large corners, L, T and S/Z shapes.
-  - Each shape has a weight; small and simple shapes (2×2, short bars, single) come up more often than 3×3 squares, 5-long bars and awkward shapes.
+  - 32 shapes (each orientation is its own shape since there's no rotation): bars of 4 and 5, 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, small and large corners, L, T and S/Z shapes.
+  - Each shape has a weight; small and simple shapes (2×2, 4-long bars) come up more often than 3×3 squares, 5-long bars and awkward shapes.
   - **Fair deals:** a new tray of three is only dealt if all three pieces can be placed on the current board in *some* order (line clears included). Up to 40 random trays are tried; if none works (very crowded board), each piece is at least one that fits somewhere on its own. A tray of three identical shapes is rerolled.
   - Each piece gets a random colour from seven. Colour is only decoration.
 - **Why:** the game should only end because of the player's choices (placement order, leaving gaps), never because of an impossible deal. That feels fair to a child, and the player still has to find the order that works.
+- **Update (2026-11-28):** removed the single block and the 2- and 3-long bars (both orientations). Martin asked for this. A saved game whose tray holds a removed shape keeps its board and score and gets a fresh tray.
+- **Update (2026-11-28):** added a 3×2 rectangle (3 wide, 2 tall) and a 2×3 rectangle (2 wide, 3 tall), at Martin's request. Each comes up as often as the 3×3 square.
 - **Deferred:** a difficulty ramp (harder shapes as the score rises). Revisit after playtesting.
 
 ## Visuals and feel

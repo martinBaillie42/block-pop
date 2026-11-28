@@ -10,7 +10,7 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
 - The player gets a tray of **three** block shapes at a time.
 - All three must be placed before a new set of three is dealt.
 - **No rotation.** Pieces are placed exactly as shown.
-- The set of shapes includes single blocks, 2×2 and 3×3 squares, straight bars (up to 1×5), L-shapes, T-shapes and S/Z-shapes.
+- The set of shapes includes 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, straight bars of 4 and 5 (no single blocks or shorter bars), small and large corners, L-shapes, T-shapes and S/Z-shapes.
 
 ## Clearing lines
 - A completely filled **row or column** clears.
