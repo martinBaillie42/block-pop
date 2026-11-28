@@ -431,6 +431,23 @@ function drawText(a, t) {
   ctx.globalAlpha = 1;
 }
 
+// "Tap anywhere to play", in the empty space under the tray, while the game
+// is waiting for the tap iPhone needs before it lets the sound start.
+let tapHint = false;
+function drawTapHint() {
+  if (!tapHint) return;
+  const top = L.trayY + L.trayH;
+  const size = Math.round(Math.min(22, Math.max(15, L.w * 0.05)));
+  const y = Math.min((top + L.h) / 2, L.h - size * 0.8);
+  ctx.save();
+  ctx.font = `italic 900 ${size}px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('TAP ANYWHERE TO PLAY', L.w / 2, y);
+  ctx.restore();
+}
+
 // ---------- screen shake ----------
 let shake = null; // { start, duration, mag }
 const hudEl = document.getElementById('hud');
@@ -477,6 +494,7 @@ function draw(now) {
   drawTray(now);
   drawEffects(now, 'world');
   ctx.restore();
+  drawTapHint();
   drawEffects(now, 'top');
   drawDragged(now);
 }
@@ -540,7 +558,7 @@ function updateTarget(now = performance.now()) {
   drag.target = canPlace(state.board, shape, row, col) ? { row, col } : null;
 }
 
-const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden || !el('start').hidden;
+const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden;
 
 canvas.addEventListener('pointerdown', (e) => {
   if (drag || state.gameOver || !e.isPrimary || overlayOpen()) return;
@@ -802,18 +820,18 @@ for (const id of ['restart', 'confirm-no']) el(id).addEventListener('click', () 
 
 // iPhone only starts sound after a real tap, and dragging pieces doesn't
 // count. So when sound is on but not playing (just opened, or iOS paused it
-// while the app was in the background) a start screen asks for one tap.
-// Tapping anywhere on it starts the sound and carries on with the game.
-const startScreen = el('start');
+// while the app was in the background) a message under the tray asks for a
+// tap. Any tap starts the sound (see unlock above) and clears the message.
 function askForTapIfNeeded() {
-  if (!sound.needsTap() || drag || !el('gameover').hidden || !el('confirm').hidden) return;
-  startScreen.hidden = false;
+  if (!sound.needsTap() || !el('gameover').hidden || !el('confirm').hidden) return;
+  tapHint = true;
+  requestRender();
 }
-startScreen.addEventListener('click', () => {
-  startScreen.hidden = true;
-  sound.unlock(true);
-  sound.play('deal');
-});
+document.addEventListener('click', () => {
+  if (!tapHint) return;
+  tapHint = false;
+  requestRender();
+}, { capture: true });
 document.addEventListener('visibilitychange', () => {
   // Give iOS a moment to resume the sound by itself first.
   if (document.visibilityState === 'visible') setTimeout(askForTapIfNeeded, 600);
@@ -844,6 +862,7 @@ window.blockPop = {
   slotCenter: (i) => slotCenter(i),
   newGame: startNewGame,
   sounds: sound.played,
+  get tapHint() { return tapHint; },
 };
 
 // ---------- offline + updates ----------
