@@ -31,23 +31,19 @@ async function main() {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-    // The start screen asks for one tap so iPhone lets the sound start.
-    // Tap through it when it's showing.
-    async function tapStart(p) {
-      if (await p.isVisible('#start')) {
-        await p.tap('#start');
-        await p.waitForSelector('#start', { state: 'hidden' });
-      }
-    }
-
     await page.goto(URL);
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     await page.waitForTimeout(700);
-    assert.ok(await page.isVisible('#start'), 'start screen shown on first open');
+    // "Tap anywhere to play" shows until the first tap, which starts the sound.
+    assert.equal(await page.evaluate(() => window.blockPop.tapHint), true, 'tap message shown on first open');
     await page.screenshot({ path: path.join(SHOTS, '1-start.png') });
-    await page.tap('#start-play');
-    await page.waitForSelector('#start', { state: 'hidden' });
-    assert.ok((await page.evaluate(() => [...window.blockPop.sounds])).includes('deal'), 'tapping play plays a sound');
+    const blank = await page.evaluate(() => {
+      const r = document.getElementById('game').getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.bottom - 10 };
+    });
+    await page.touchscreen.tap(blank.x, blank.y);
+    await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'tap message gone after the first tap');
     assert.equal(await page.evaluate(async () => (await import('./js/sound.js')).needsTap()), false, 'sound running after the tap');
 
     // Screen position (page coords) of a finger that drops tray piece `i` at row/col.
@@ -123,7 +119,7 @@ async function main() {
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     assert.ok(await page.evaluate(() => document.getElementById('sound').classList.contains('muted')), 'still muted after reload');
-    assert.equal(await page.isVisible('#start'), false, 'no start screen when sound is off');
+    assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'no tap message when sound is off');
     await page.tap('#sound');
     sounds = await page.evaluate(() => [...window.blockPop.sounds]);
     assert.ok(sounds.includes('soundOn'), 'sound-on chime played');
@@ -201,7 +197,6 @@ async function main() {
     const saved = await page.evaluate(() => JSON.stringify(window.blockPop.state));
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
-    await tapStart(page);
     const restored = await page.evaluate(() => JSON.stringify(window.blockPop.state));
     assert.equal(JSON.parse(restored).score, JSON.parse(saved).score, 'score restored');
     assert.deepEqual(JSON.parse(restored).board, JSON.parse(saved).board, 'board restored');
@@ -223,7 +218,7 @@ async function main() {
     await page.reload();
     await page.waitForSelector('#gameover:not([hidden])', { timeout: 3000 });
     assert.ok(Number(await page.textContent('#final-score')) > 0, 'final score shown after reload');
-    assert.equal(await page.isVisible('#start'), false, 'no start screen over the game-over card');
+    assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'no tap message behind the game-over card');
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(SHOTS, '5-gameover.png') });
     const best = await page.evaluate(() => Number(localStorage.getItem('blockpop.best')));
@@ -244,7 +239,6 @@ async function main() {
     });
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
-    await tapStart(page);
     st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.ok(st.tray.every(Boolean), 'empty tray refilled on load');
 
@@ -260,7 +254,6 @@ async function main() {
     });
     await page.reload();
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
-    await tapStart(page);
     st = await page.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
     assert.equal(st.score, 77, 'old saved game kept');
     assert.equal(st.board[63], 4, 'old board kept');
@@ -310,7 +303,6 @@ async function main() {
     p2.on('pageerror', (e) => errors.push(String(e)));
     await p2.goto(URL);
     await p2.waitForFunction(() => window.blockPop && window.blockPop.layout);
-    await tapStart(p2);
     await p2.waitForTimeout(700);
     const L = await p2.evaluate(() => window.blockPop.layout);
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
@@ -325,7 +317,6 @@ async function main() {
     p3.on('pageerror', (e) => errors.push(String(e)));
     await p3.goto(URL);
     await p3.waitForFunction(() => window.blockPop && window.blockPop.layout);
-    await tapStart(p3);
     const cdp3 = await c3.newCDPSession(p3);
     await p3.evaluate(() => {
       const s = window.blockPop.state;

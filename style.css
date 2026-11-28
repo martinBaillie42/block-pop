@@ -160,8 +160,6 @@ body {
   z-index: 10;
 }
 .overlay[hidden] { display: none; }
-/* The start screen: the whole screen is the button, game showing behind. */
-.overlay.start { background: rgba(0, 0, 0, 0.35); cursor: pointer; }
 
 .card {
   width: 100%;

@@ -3,7 +3,7 @@
 //
 // iPhone rules this file works around:
 // - Audio can only start inside a tap. Only a real click counts for sure (a
-//   drag doesn't), so the game shows a "tap to play" screen until it starts.
+//   drag doesn't), so the game shows "Tap anywhere to play" until it starts.
 // - iOS can suspend or "interrupt" audio (calls, switching apps); the next
 //   tap resumes it.
 // - The Ring/Silent switch mutes the game, like other games on the phone.
@@ -230,7 +230,7 @@ function playSilence(ctx) {
 //
 // On iPhone only a real click reliably counts: a finger lifting off the game
 // board after a drag does not, and dragging is all the game itself asks for.
-// So the start screen (main.js) asks for one tap whenever needsTap() is true.
+// So main.js shows "Tap anywhere to play" whenever needsTap() is true.
 export function unlock(allowed = true) {
   if (muted) return;
   if (!audio) {
