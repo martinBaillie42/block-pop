@@ -1,6 +1,5 @@
 :root {
-  --bg: #0047ff;
-  --bg-stripe: #1a5cff;
+  --bg: #bfe3ff;
   --ink: #ffffff;
   --ink-soft: #ffe100;
   --black: #000000;
@@ -34,22 +33,6 @@ body {
   -webkit-tap-highlight-color: transparent;
   touch-action: none;
 }
-
-/* Slowly sliding diagonal stripes behind everything. Transform-only, so it
-   runs on the GPU and doesn't redraw the page. */
-body::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -80px;
-  right: -80px;
-  background: repeating-linear-gradient(45deg, var(--bg) 0 24px, var(--bg-stripe) 24px 48px);
-  animation: stripes 3s linear infinite;
-  pointer-events: none;
-  z-index: 0;
-}
-@keyframes stripes { to { transform: translateX(67.882px); } } /* 48px × √2: one stripe period */
 
 #app {
   position: absolute;
@@ -211,5 +194,5 @@ body::before {
 @keyframes slam-in { from { transform: scale(1.6) rotate(-4deg); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  body::before, .overlay, .card, #score.bump { animation: none; }
+  .overlay, .card, #score.bump { animation: none; }
 }

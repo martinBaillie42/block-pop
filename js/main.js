@@ -8,9 +8,10 @@ import {
 // Bold, flat primaries: red, blue, yellow, green, orange, purple, cyan.
 const COLORS = [null, '#ff1f2d', '#1f6bff', '#ffe100', '#00c43a', '#ff7a00', '#a426ff', '#00d2ff'];
 const SHADES = COLORS.map((c) => (c ? { base: c, dark: mix(c, '#000000', 0.42), light: mix(c, '#ffffff', 0.55) } : null));
-const PANEL = '#16162a';
-const PANEL_SHADOW = '#000000';
-const EMPTY_CELL = '#25253f';
+const PANEL = '#123a8c';
+const PANEL_EDGE = '#0a2260';
+const PANEL_SHADOW = '#0a2260';
+const EMPTY_CELL = '#1f4fae';
 const FONT = 'system-ui, -apple-system, "Helvetica Neue", "Segoe UI", sans-serif';
 
 function mix(a, b, t) {
@@ -119,7 +120,7 @@ function slotCenter(i) {
 // Everything is square: no rounded corners anywhere.
 
 // A flat square block with a black outline and a hard bevel:
-// light top-left edge, dark bottom-right edge, small shine.
+// light top-left edge, dark bottom-right edge.
 function bevelSquare(bx, by, bs, shade) {
   const ow = Math.max(1, bs * 0.06);
   ctx.fillStyle = '#000';
@@ -139,8 +140,6 @@ function bevelSquare(bx, by, bs, shade) {
   ctx.fill();
   ctx.fillStyle = shade.base;
   ctx.fillRect(ix + b, iy + b, is - b * 2, is - b * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.75)';
-  ctx.fillRect(ix + b, iy + b, is * 0.16, is * 0.16);
 }
 
 function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0) {
@@ -176,12 +175,12 @@ function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0) 
   if (rot) ctx.restore();
 }
 
-// A dark panel with a hard, offset black shadow (pop-art style).
+// A dark blue panel with a hard, offset shadow (pop-art style).
 function drawPanel(x, y, w, h) {
   const off = Math.max(6, L.cell * 0.16);
   ctx.fillStyle = PANEL_SHADOW;
   ctx.fillRect(x + off, y + off, w, h);
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = PANEL_EDGE;
   ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
   ctx.fillStyle = PANEL;
   ctx.fillRect(x, y, w, h);
@@ -250,9 +249,6 @@ function drawBoard(now) {
 }
 
 function drawTray(now) {
-  // Line the tray panel up with the board panel's edges (or the gutter, if wider).
-  const px = Math.min(L.boardX - 8, L.gutter);
-  drawPanel(px, L.trayY, L.w - px * 2, L.trayH);
   const fits = trayFits(state);
   const born = reduceMotion ? 1 : Math.min(1, (now - trayBornAt) / 380);
   state.tray.forEach((item, i) => {
