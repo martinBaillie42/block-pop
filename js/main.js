@@ -10,7 +10,6 @@ const COLORS = [null, '#ff1f2d', '#1f6bff', '#ffe100', '#00c43a', '#ff7a00', '#a
 const SHADES = COLORS.map((c) => (c ? { base: c, dark: mix(c, '#000000', 0.42), light: mix(c, '#ffffff', 0.55) } : null));
 const PANEL = '#123a8c';
 const PANEL_EDGE = '#0a2260';
-const PANEL_SHADOW = '#0a2260';
 const EMPTY_CELL = '#1f4fae';
 const FONT = 'system-ui, -apple-system, "Helvetica Neue", "Segoe UI", sans-serif';
 
@@ -96,7 +95,7 @@ function layout() {
   // shrink further to stay inside their slot (see trayCellFor).
   const trayCell = Math.min(cell * 0.62, slotW / 4.2);
   const trayH = Math.min(Math.max(trayCell * 5.2, cell * 3), Math.max(cell * 2.4, h - boardSize - 40));
-  const gap = Math.max(28, cell * 0.55); // room for the board panel's border and shadow
+  const gap = Math.max(28, cell * 0.55); // room for the board panel's border
   const total = boardSize + gap + trayH;
   const top = Math.max(11, (h - total) * 0.45); // clear of the board panel's border
   L = {
@@ -175,11 +174,8 @@ function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0) 
   if (rot) ctx.restore();
 }
 
-// A dark blue panel with a hard, offset shadow (pop-art style).
+// A dark blue panel with a darker blue outline. No drop shadow.
 function drawPanel(x, y, w, h) {
-  const off = Math.max(6, L.cell * 0.16);
-  ctx.fillStyle = PANEL_SHADOW;
-  ctx.fillRect(x + off, y + off, w, h);
   ctx.fillStyle = PANEL_EDGE;
   ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
   ctx.fillStyle = PANEL;
@@ -394,7 +390,7 @@ function drawEffects(now, layer) {
   if (layer === 'top') animations = keep;
 }
 
-// Words slam in big and tilted, with a hard black shadow, then drift up.
+// Words slam in big and tilted, with a thick black outline, then drift up.
 function drawText(a, t) {
   const slam = Math.min(1, t / 0.16);
   const scale = a.slam ? 2.6 - 1.6 * easeOutBack(slam) : 0.6 + 0.4 * easeOutBack(slam);
@@ -408,9 +404,6 @@ function drawText(a, t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'miter';
-  const sh = Math.max(3, size * 0.08);
-  ctx.fillStyle = '#000';
-  ctx.fillText(a.text, sh, sh);
   ctx.lineWidth = Math.max(4, size * 0.16);
   ctx.strokeStyle = '#000';
   ctx.strokeText(a.text, 0, 0);

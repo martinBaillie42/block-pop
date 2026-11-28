@@ -24,9 +24,7 @@ function block(x, y, bs, c) {
 // A 3x3 dark panel with a T of blocks and one block blasting off the corner.
 const area = s * ${safe};
 const cell = area / 3, pad = cell * 0.04, off = (s - area) / 2;
-const sh = cell * 0.14;
-ctx.fillStyle = '#000'; ctx.fillRect(off + sh, off + sh, area, area);
-ctx.fillRect(off - cell * 0.05, off - cell * 0.05, area + cell * 0.1, area + cell * 0.1);
+ctx.fillStyle = '#000'; ctx.fillRect(off - cell * 0.05, off - cell * 0.05, area + cell * 0.1, area + cell * 0.1);
 ctx.fillStyle = '#16162a'; ctx.fillRect(off, off, area, area);
 ctx.fillStyle = '#25253f';
 for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) ctx.fillRect(off + c*cell + cell*0.06, off + r*cell + cell*0.06, cell*0.88, cell*0.88);

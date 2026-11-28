@@ -1,7 +1,7 @@
 :root {
   --bg: #bfe3ff;
-  --ink: #ffffff;
-  --ink-soft: #ffe100;
+  --ink: #0a2260;
+  --ink-soft: #1f4fae;
   --black: #000000;
   --card: #ffffff;
   --card-ink: #000000;
@@ -62,22 +62,20 @@ body {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-soft);
-  text-shadow: 2px 2px 0 var(--black);
 }
-.hud-small { font-size: 24px; font-weight: 900; font-style: italic; text-shadow: 3px 3px 0 var(--black); }
+.hud-small { font-size: 24px; font-weight: 900; font-style: italic; }
 
 #score {
   font-size: 52px;
   font-weight: 900;
   font-style: italic;
   line-height: 1;
-  text-shadow: 4px 4px 0 var(--black);
   font-variant-numeric: tabular-nums;
 }
 #score.bump { animation: bump 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
 @keyframes bump {
   0% { transform: scale(1); color: var(--ink); }
-  25% { transform: scale(1.45) rotate(-6deg); color: var(--yellow); }
+  25% { transform: scale(1.45) rotate(-6deg); color: var(--red); }
   100% { transform: scale(1) rotate(0); color: var(--ink); }
 }
 
@@ -90,10 +88,9 @@ body {
   font-size: 26px;
   font-weight: 900;
   line-height: 1;
-  box-shadow: 4px 4px 0 var(--black);
   cursor: pointer;
 }
-#restart:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--black); }
+#restart:active { transform: scale(0.9); }
 
 #stage {
   position: relative;
