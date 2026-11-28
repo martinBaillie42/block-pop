@@ -2,7 +2,8 @@
 // API (no sound files), so it works offline and adds nothing to download.
 //
 // iPhone rules this file works around:
-// - Audio can only start inside a tap, so unlock() is called on every touch.
+// - Audio can only start inside a tap (finger lifted, not finger down), so
+//   unlock() is called on every touch and only creates the audio there.
 // - iOS can suspend or "interrupt" audio (calls, switching apps); the next
 //   tap resumes it.
 // - The Ring/Silent switch mutes the game, like other games on the phone.
@@ -196,45 +197,74 @@ let audio = null;
 let muted = false;
 try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* no storage: sound on */ }
 
+// When a wake-up was last tried inside a touch iPhone accepts, so a context
+// that still hasn't started by the next touch can be thrown away.
+let lastWakeTry = 0;
+
 // Names of the last sounds played, for the automated tests.
 export const played = [];
 
-function getAudio() {
-  if (audio) return audio;
+function makeAudio() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   try {
     // 'ambient' mixes with any music already playing and respects the
     // Ring/Silent switch (Safari 17+; ignored elsewhere).
     if (navigator.audioSession) navigator.audioSession.type = 'ambient';
-    audio = makeOutput(new AC({ latencyHint: 'interactive' }));
+    return makeOutput(new AC({ latencyHint: 'interactive' }));
   } catch {
-    audio = null;
+    return null;
   }
-  return audio;
 }
 
-// Call from inside every tap: creates the audio context on the first one and
-// wakes it up if iOS has suspended it.
-export function unlock() {
+// Plays a moment of silence. Old iOS only unlocks audio after something
+// actually plays inside the tap.
+function playSilence(ctx) {
+  try {
+    const src = ctx.createBufferSource();
+    src.buffer = ctx.createBuffer(1, 1, 22050);
+    src.connect(ctx.destination);
+    src.start(0);
+  } catch { /* ignore */ }
+}
+
+// Call from inside every touch. `allowed` is true for the events iPhone lets
+// start audio (finger lifted, click, key press); finger-down events also call
+// this but can only nudge an already-unlocked context.
+//
+// The first touch in the game is usually a drag, which starts on finger-down,
+// where iPhone refuses to start audio. So the audio context is only created
+// on an allowed event, and if one still hasn't started by the next allowed
+// event, it's replaced: iOS can leave a context stuck "suspended" for good,
+// most often just after a home-screen app opens.
+export function unlock(allowed = true) {
   if (muted) return;
-  const a = getAudio();
-  if (!a) return;
-  if (a.ctx.state !== 'running') {
-    a.ctx.resume().catch(() => {});
-    // Old iOS only unlocks after something actually plays inside the tap.
-    try {
-      const src = a.ctx.createBufferSource();
-      src.buffer = a.ctx.createBuffer(1, 1, 22050);
-      src.connect(a.ctx.destination);
-      src.start(0);
-    } catch { /* ignore */ }
+  if (!audio) {
+    if (!allowed) return;
+    audio = makeAudio();
+    if (!audio) return;
   }
+  const ctx = audio.ctx;
+  if (ctx.state === 'running') return;
+  if (!allowed) {
+    ctx.resume().catch(() => {});
+    return;
+  }
+  const now = performance.now();
+  if (lastWakeTry && now - lastWakeTry > 1000) {
+    ctx.close().catch(() => {});
+    audio = makeAudio();
+    if (!audio) return;
+  }
+  lastWakeTry = now;
+  const fresh = audio.ctx;
+  fresh.resume().then(() => { if (fresh.state === 'running') lastWakeTry = 0; }).catch(() => {});
+  playSilence(fresh);
 }
 
 export function play(name, opts, delay = 0) {
   if (muted || !SOUNDS[name]) return;
-  const a = getAudio();
+  const a = audio;
   if (!a || a.ctx.state === 'closed') return;
   if (a.ctx.state !== 'running') a.ctx.resume().catch(() => {});
   played.push(name);
