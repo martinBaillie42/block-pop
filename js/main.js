@@ -95,10 +95,13 @@ function layout() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const gutter = 16;
-  // The update banner is fixed over the bottom of the screen; keep the tray
-  // clear of it while it is showing.
-  const banner = document.getElementById('update');
-  const reserve = banner && !banner.hidden ? banner.offsetHeight + 16 : 0;
+  // The update banner and the "Add to Home Screen" tip are fixed over the
+  // bottom of the screen; keep the tray clear of whichever is showing.
+  let reserve = 0;
+  for (const id of ['update', 'install']) {
+    const banner = document.getElementById(id);
+    if (banner && !banner.hidden) reserve = Math.max(reserve, banner.offsetHeight + 16);
+  }
   const fullH = h;
   h = Math.max(1, h - reserve);
   const cell = Math.floor(Math.min((w - gutter * 2) / SIZE, (h * 0.66) / SIZE, 64));
@@ -112,7 +115,7 @@ function layout() {
   const total = boardSize + gap + trayH;
   const top = Math.max(11, (h - total) * 0.45); // clear of the board panel's border
   L = {
-    w, h: fullH, cell, boardSize, slotW, trayCell, trayH,
+    w, h: fullH, bottom: h, cell, boardSize, slotW, trayCell, trayH,
     boardX: Math.round((w - boardSize) / 2),
     boardY: Math.round(top),
     trayY: Math.round(top + boardSize + gap),
@@ -439,7 +442,7 @@ function drawTapHint() {
   if (!tapHint) return;
   const top = L.trayY + L.trayH;
   const size = Math.round(Math.min(22, Math.max(15, L.w * 0.05)));
-  const y = Math.min((top + L.h) / 2, L.h - size * 0.8);
+  const y = Math.min((top + L.bottom) / 2, L.bottom - size * 0.8);
   ctx.save();
   ctx.font = `italic 900 ${size}px ${FONT}`;
   ctx.textAlign = 'center';
@@ -853,6 +856,34 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') saveGame();
 });
 
+// ---------- "Add to Home Screen" tip ----------
+// In an iPhone browser tab (not the home-screen app) a tip at the bottom
+// explains how to install the game. A web page can't install itself on iOS,
+// so this is the most it can do. Hiding the tip is remembered.
+const INSTALL_HINT_KEY = 'blockpop.installHint.hidden';
+const installHint = el('install');
+function isInstalled() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function isIOS() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPad asking for the desktop site
+}
+const wantInstallHint = !isInstalled() && isIOS() && storageGet(INSTALL_HINT_KEY) !== '1';
+// The update banner takes the same spot and matters more, so it wins.
+function showInstallHint() {
+  const show = wantInstallHint && storageGet(INSTALL_HINT_KEY) !== '1' && el('update').hidden;
+  if (installHint.hidden === !show) return;
+  installHint.hidden = !show;
+  relayout();
+}
+el('install-close').addEventListener('click', () => {
+  storageSet(INSTALL_HINT_KEY, '1');
+  sound.play('tap');
+  showInstallHint();
+});
+
+showInstallHint();
 relayout();
 if (state.gameOver) showGameOver();
 askForTapIfNeeded();
@@ -865,6 +896,7 @@ window.blockPop = {
   newGame: startNewGame,
   sounds: sound.played,
   get tapHint() { return tapHint; },
+  isInstalled,
 };
 
 // ---------- offline + updates ----------
@@ -878,6 +910,7 @@ if ('serviceWorker' in navigator) {
   const offerUpdate = (reg) => {
     if (updateButton.hidden) {
       updateButton.hidden = false;
+      showInstallHint();
       relayout();
     }
     updateButton.onclick = () => {

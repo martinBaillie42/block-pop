@@ -225,6 +225,56 @@ body {
 }
 #update[hidden] { display: none; }
 
+/* "Add to Home Screen" tip, shown only in an iPhone browser tab. */
+#install {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 3px solid var(--black);
+  padding: 12px 10px 12px 14px;
+  background: var(--card);
+  color: var(--card-ink);
+}
+#install[hidden] { display: none; }
+.install-text { flex: 1; }
+#install p { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; }
+#install .install-title {
+  margin-bottom: 4px;
+  font-size: 17px;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  color: var(--blue);
+}
+.share-icon {
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 2.4;
+}
+#install-close {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 3px solid var(--black);
+  background: var(--yellow);
+  color: var(--black);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+#install-close:active { transform: scale(0.9); }
+
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes slam-in { from { transform: scale(1.6) rotate(-4deg); opacity: 0; } }
 

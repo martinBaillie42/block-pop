@@ -26,7 +26,13 @@ async function main() {
   const errors = [];
   try {
     const { defaultBrowserType, ...iphone } = devices['iPhone 13'];
+    // Most checks play the game as the home-screen app. iOS marks that with
+    // navigator.standalone, which a browser test has to fake.
+    const asInstalled = (ctx) => ctx.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true });
+    });
     const context = await browser.newContext({ ...iphone, hasTouch: true });
+    await asInstalled(context);
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -52,6 +58,8 @@ async function main() {
     await page.waitForTimeout(700);
     // "Tap anywhere to play" shows until the first tap, which starts the sound.
     assert.equal(await page.evaluate(() => window.blockPop.tapHint), true, 'tap message shown on first open');
+    assert.equal(await page.evaluate(() => window.blockPop.isInstalled()), true, 'runs as the home-screen app');
+    assert.ok(await page.evaluate(() => document.getElementById('install').hidden), 'no install tip in the home-screen app');
     await page.screenshot({ path: path.join(SHOTS, '1-start.png') });
     await tapToPlay(page);
     assert.equal(await page.evaluate(() => window.blockPop.tapHint), false, 'tap message gone after the first tap');
@@ -338,23 +346,42 @@ async function main() {
     assert.ok(css.includes('/* next */'), 'new files served');
     assert.equal(await page.evaluate(() => window.blockPop.state.score), scoreBefore, 'game kept across update');
 
-    // 10) Small phone (iPhone SE) layout fits.
+    // 10) Small phone (iPhone SE) in a Safari tab: the layout fits and the
+    // "Add to Home Screen" tip shows below the tray until it is hidden.
     const se = await browser.newContext({ ...devices['iPhone SE'], hasTouch: true });
     const p2 = await se.newPage();
     p2.on('pageerror', (e) => errors.push(String(e)));
     await p2.goto(URL);
     await p2.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.equal(await p2.evaluate(() => window.blockPop.isInstalled()), false, 'runs in a browser tab');
+    assert.ok(!(await p2.evaluate(() => document.getElementById('install').hidden)), 'install tip shown in a browser tab');
     await tapToPlay(p2);
     await p2.waitForTimeout(700);
-    const L = await p2.evaluate(() => window.blockPop.layout);
+    let L = await p2.evaluate(() => window.blockPop.layout);
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
     assert.ok(L.boardX >= 8, 'board inside screen');
+    const tipTop = await p2.evaluate(() => {
+      const c = document.getElementById('game').getBoundingClientRect();
+      return document.getElementById('install').getBoundingClientRect().top - c.top;
+    });
+    assert.ok(L.trayY + L.trayH <= tipTop, 'tray clear of the install tip');
+    await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se-tip.png') });
+    await p2.tap('#install-close');
+    assert.ok(await p2.evaluate(() => document.getElementById('install').hidden), 'install tip hidden after tapping x');
+    await p2.reload();
+    await p2.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.ok(await p2.evaluate(() => document.getElementById('install').hidden), 'install tip stays hidden');
+    await tapToPlay(p2);
+    await p2.waitForTimeout(700);
+    L = await p2.evaluate(() => window.blockPop.layout);
+    assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
     await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se.png') });
 
     // 11) Opening the restart dialog mid-drag cancels the drag. Run last, in
     // its own context: Chrome's touch emulation drops the next tap after a
     // dialog opens under a finger that is still down.
     const c3 = await browser.newContext({ ...iphone, hasTouch: true });
+    await asInstalled(c3);
     const p3 = await c3.newPage();
     p3.on('pageerror', (e) => errors.push(String(e)));
     await p3.goto(URL);
