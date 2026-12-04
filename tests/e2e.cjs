@@ -311,6 +311,14 @@ async function main() {
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     await tapToPlay(page);
     assert.equal(await page.title(), 'Block Pop');
+    // A home-screen icon may open a slightly different address; it must still load offline.
+    for (const alt of ['index.html', '?source=homescreen']) {
+      await page.goto(new globalThis.URL(alt, URL).href);
+      await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    }
+    await page.goto(URL);
+    await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(page);
     await context.setOffline(false);
 
     // 9) Update flow: deploy a new version, the banner appears, tapping it reloads onto it.

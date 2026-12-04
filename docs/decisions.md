@@ -107,6 +107,7 @@
   - When a new version is deployed, the installed copy downloads it in the background (checked when the app comes back to the foreground and every 30 minutes) and shows **"A new version is ready. Tap to update."** Tapping it reloads onto the new version; the game in progress is kept.
   - It never updates in the middle of a game without asking.
 - **Release rule:** change `VERSION` at the top of `sw.js` in any push that changes the game's files, otherwise installed copies won't notice the update.
+- **Update (2026-12-04):** Martin found the home-screen app said it needed a network connection when the phone had no signal. The service worker now guards against known Safari quirks: it stores a clean copy of any file that came through a redirect (Safari won't show those offline), looks files up with `ignoreVary` (GitHub Pages sends `Vary: Accept-Encoding`), searches every Block Pop cache rather than only the newest one, and serves the game's page for any opening address (query strings included). The page also asks the phone to keep its stored files (`navigator.storage.persist()`). On iPhone the home-screen app has its own storage, separate from Safari: the app has to be opened once from the home-screen icon with a connection before it can work offline, and removing and re-adding the icon starts it from scratch.
 
 ## Testing
 - **Date:** 2026-11-28
