@@ -365,6 +365,7 @@ async function main() {
       return document.getElementById('install').getBoundingClientRect().top - c.top;
     });
     assert.ok(L.trayY + L.trayH <= tipTop, 'tray clear of the install tip');
+    assert.ok(L.bottom - (L.trayY + L.trayH) >= 24, 'room under the tray for "Tap anywhere to play"');
     await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se-tip.png') });
     await p2.tap('#install-close');
     assert.ok(await p2.evaluate(() => document.getElementById('install').hidden), 'install tip hidden after tapping x');
@@ -375,6 +376,12 @@ async function main() {
     await p2.waitForTimeout(700);
     L = await p2.evaluate(() => window.blockPop.layout);
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
+    assert.ok(L.bottom - (L.trayY + L.trayH) >= 24, 'room under the tray for "Tap anywhere to play"');
+    const underSwitch = await p2.evaluate(() => {
+      const c = document.getElementById('game').getBoundingClientRect();
+      return c.top + window.blockPop.layout.boardY - 11 - document.getElementById('modes').getBoundingClientRect().bottom;
+    });
+    assert.ok(underSwitch >= 4, 'board panel clear of the mode switch');
     await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se.png') });
 
     // 11) Android phone in a Chrome tab: the tip waits for Chrome's install
@@ -432,7 +439,139 @@ async function main() {
     assert.equal((await tipState()).tip, false, 'tip stays hidden after installing');
     await android.close();
 
-    // 12) Opening the restart dialog mid-drag cancels the drag. Run last, in
+    // 12) Spin mode, in its own context: it keeps its own game and best
+    // score, a tap on a tray piece turns it, and a drag places it as usual.
+    const c4 = await browser.newContext({ ...iphone, hasTouch: true });
+    await asInstalled(c4);
+    const p4 = await c4.newPage();
+    p4.on('pageerror', (e) => errors.push(String(e)));
+    p4.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p4.goto(URL);
+    await p4.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await tapToPlay(p4);
+    const cdp4 = await c4.newCDPSession(p4);
+    const switchShows = () => p4.evaluate(() => [...document.querySelectorAll('#modes button')]
+      .map((b) => `${b.dataset.mode}:${b.getAttribute('aria-pressed')}`).join(' '));
+    const state4 = () => p4.evaluate(() => JSON.parse(JSON.stringify(window.blockPop.state)));
+    const hudHeight = () => p4.evaluate(() => document.getElementById('hud').getBoundingClientRect().height);
+    assert.equal(await p4.evaluate(() => window.blockPop.mode), 'classic', 'new players start in Classic');
+    assert.equal(await switchShows(), 'classic:true spin:false', 'the switch shows Classic');
+    const hudH = await hudHeight();
+
+    // A Classic game in progress is put away by switching to Spin.
+    await p4.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      s.board[0] = 1;
+      s.score = 123456;
+      s.best = 123456;
+      s.tray = [{ shape: 'sq2', color: 1 }, { shape: 'bar4h', color: 2 }, { shape: 'c3a', color: 3 }];
+    });
+    await p4.tap('#modes [data-mode="spin"]');
+    assert.equal(await p4.evaluate(() => window.blockPop.mode), 'spin', 'tapping Spin switches mode');
+    assert.equal(await switchShows(), 'classic:false spin:true', 'the switch shows Spin');
+    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.mode')), 'spin', 'mode remembered');
+    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.game.v1'))).score, 123456, 'Classic game saved when switching away');
+    st = await state4();
+    assert.equal(st.mode, 'spin', 'a Spin game');
+    assert.equal(st.score, 0, 'Spin starts its own game');
+    assert.equal(st.best, 0, 'Spin has its own best score');
+    await p4.waitForTimeout(350);
+    await p4.screenshot({ path: path.join(SHOTS, '11-spin.png') });
+
+    // A tap on a tray piece turns it a quarter turn clockwise, and a small
+    // wobble still counts as a tap.
+    await p4.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(0);
+      for (let r = 0; r < 4; r++) s.board[r * 8] = 2; // column 0 needs 4 more
+      s.board[7 * 8 + 7] = 3;
+      s.score = 0; s.streak = 0; s.misses = 0;
+      s.tray = [{ shape: 'bar4h', color: 4 }, { shape: 'l4a', color: 1 }, { shape: 'sq2', color: 5 }];
+    });
+    const slot4 = (i) => p4.evaluate((i) => {
+      const r = document.getElementById('game').getBoundingClientRect();
+      const c = window.blockPop.slotCenter(i);
+      return { x: r.left + c.x, y: r.top + c.y };
+    }, i);
+    async function touchTap(at, wobble = 0) {
+      await cdp4.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...at, id: 1 }] });
+      if (wobble) await cdp4.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + wobble, y: at.y, id: 1 }] });
+      await cdp4.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await p4.waitForTimeout(50);
+    }
+    const trayShapes = () => p4.evaluate(() => window.blockPop.state.tray.map((t) => t && t.shape));
+    await touchTap(await slot4(1));
+    assert.deepEqual(await trayShapes(), ['bar4h', 'l4e', 'sq2'], 'a tap turns the piece');
+    assert.ok((await p4.evaluate(() => [...window.blockPop.sounds])).includes('turn'), 'turn sound played');
+    for (let k = 0; k < 3; k++) await touchTap(await slot4(1), 6);
+    assert.deepEqual(await trayShapes(), ['bar4h', 'l4a', 'sq2'], 'four turns bring it back round');
+    await touchTap(await slot4(0));
+    await p4.waitForTimeout(80);
+    await p4.screenshot({ path: path.join(SHOTS, '12-spin-turning.png') });
+    assert.deepEqual(await trayShapes(), ['bar4v', 'l4a', 'sq2'], 'the bar stands up');
+    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.spin.game.v1'))).tray[0].shape, 'bar4v', 'turns are saved');
+
+    // A drag places the turned piece, as in Classic: it fills column 0. The
+    // piece only lifts once the finger moves, so hold still a moment before
+    // letting go while it finishes rising above the finger.
+    const f4 = await p4.evaluate(() => {
+      const L = window.blockPop.layout;
+      const r = document.getElementById('game').getBoundingClientRect();
+      const c = window.blockPop.slotCenter(0);
+      return {
+        start: { x: r.left + c.x, y: r.top + c.y },
+        end: { x: r.left + L.boardX + 0.5 * L.cell, y: r.top + L.boardY + (4 + 4 + 1.4) * L.cell },
+      };
+    });
+    await cdp4.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...f4.start, id: 1 }] });
+    for (let k = 1; k <= 8; k++) {
+      const pt = { x: f4.start.x + ((f4.end.x - f4.start.x) * k) / 8, y: f4.start.y + ((f4.end.y - f4.start.y) * k) / 8 };
+      await cdp4.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...pt, id: 1 }] });
+    }
+    await p4.waitForTimeout(150);
+    await cdp4.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await p4.waitForTimeout(60);
+    st = await state4();
+    assert.equal(st.tray[0], null, 'turned piece placed');
+    assert.ok([0, 1, 2, 3, 4, 5, 6, 7].every((r) => st.board[r * 8] === 0), 'column 0 filled and cleared');
+    assert.equal(st.score, 4 + 20, 'scores as in Classic');
+
+    // Back to Classic: its game is just as it was left, and a tap there
+    // doesn't turn anything.
+    await p4.waitForTimeout(900); // let the screen shake settle
+    await p4.evaluate(() => document.querySelector('#modes [data-mode="classic"]').click());
+    st = await state4();
+    assert.equal(st.mode, 'classic', 'back in Classic');
+    assert.equal(st.score, 123456, 'Classic game picked up where it was left');
+    assert.deepEqual(st.tray.map((t) => t && t.shape), ['sq2', 'bar4h', 'c3a'], 'with the same pieces');
+    await p4.waitForTimeout(100);
+    assert.ok(await p4.evaluate(() => document.getElementById('score').classList.contains('longer')), 'long score shown smaller');
+    assert.equal(await hudHeight(), hudH, 'the HUD keeps its height with a long score');
+    const fit = await p4.evaluate(() => [document.getElementById('game').getBoundingClientRect().height, window.blockPop.layout.h]);
+    assert.ok(Math.abs(fit[0] - fit[1]) < 1, 'board laid out for the space it has');
+    await touchTap(await slot4(1));
+    assert.deepEqual(await trayShapes(), ['sq2', 'bar4h', 'c3a'], 'Classic pieces never turn');
+
+    // The mode played last comes back after a reload, with its own best score.
+    await p4.evaluate(() => document.querySelector('#modes [data-mode="spin"]').click());
+    await p4.reload();
+    await p4.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.equal(await p4.evaluate(() => window.blockPop.mode), 'spin', 'opens in the mode played last');
+    assert.equal(await switchShows(), 'classic:false spin:true', 'and the switch shows it');
+    assert.equal((await state4()).score, 24, 'Spin game restored');
+    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.spin.best')), '24', 'Spin best score saved');
+    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.best')), '123456', 'Classic best score kept apart');
+
+    // A game that has just ended shows its score before the mode can change.
+    const switched = await p4.evaluate(() => {
+      window.blockPop.state.gameOver = true;
+      return window.blockPop.setMode('classic');
+    });
+    assert.equal(switched, false, 'no switching away from a game that just ended');
+    await c4.close();
+
+    // 13) Opening the restart dialog mid-drag cancels the drag. Run last, in
     // its own context: Chrome's touch emulation drops the next tap after a
     // dialog opens under a finger that is still down.
     const c3 = await browser.newContext({ ...iphone, hasTouch: true });

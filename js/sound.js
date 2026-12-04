@@ -79,6 +79,13 @@ export const SOUNDS = {
     tone(a, { t, type: 'triangle', f0: 480, f1: 240, dur: 0.15, vol: 0.4 });
   },
 
+  // Spin mode, turning a piece: a quick swish and a click as it snaps round.
+  turn(a, t) {
+    noise(a, { t, dur: 0.1, vol: 0.14, filter: 'bandpass', f0: 1400, f1: 5000, q: 2.2, attack: 0.02 });
+    tone(a, { t, type: 'sine', f0: 330, f1: 660, dur: 0.09, vol: 0.3 });
+    tone(a, { t: t + 0.085, type: 'triangle', f0: 1500, f1: 1100, dur: 0.035, vol: 0.2 });
+  },
+
   // Placing a piece: a solid wooden thunk. Bigger pieces sound a bit deeper.
   place(a, t, { blocks = 4 } = {}) {
     const low = 210 - Math.min(9, blocks) * 9;

@@ -79,7 +79,9 @@ body {
   font-size: 52px;
   font-weight: 900;
   font-style: italic;
-  line-height: 1;
+  /* A fixed line height, so the HUD keeps its height when long scores
+     shrink: the board is laid out for the space left under it. */
+  line-height: 52px;
   font-variant-numeric: tabular-nums;
 }
 /* Long scores shrink so they still fit between the buttons. */
@@ -126,9 +128,35 @@ body {
 #sound.muted .waves { display: none; }
 #sound.muted .cross { display: inline; }
 
+/* Classic | Spin switch, a row of its own under the score. */
+#modes {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  margin-top: 8px;
+}
+#modes button {
+  min-width: 104px;
+  height: 34px;
+  padding: 0 14px;
+  border: 3px solid var(--black);
+  background: #123a8c;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+#modes button + button { margin-left: -3px; } /* share the middle border */
+#modes button[aria-pressed="true"] { background: var(--yellow); color: var(--black); }
+#modes button:active { transform: scale(0.94); }
+
 /* Small phones: slightly smaller score text. */
 @media (max-width: 360px) {
-  #score { font-size: 48px; }
+  #score { font-size: 48px; line-height: 48px; }
   #score.long { font-size: 42px; }
   #score.longer { font-size: 36px; }
 }
