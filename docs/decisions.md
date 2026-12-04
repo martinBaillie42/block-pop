@@ -11,6 +11,7 @@
 - **Date:** 2026-11-28
 - **Decision:** Build **Classic mode** first: endless play for a high score.
 - **Deferred:** Adventure mode (set puzzles with goals, such as clearing gems or revealing a picture) will come later, once Classic is done.
+- **Update (2026-12-04):** Classic is built. A second endless mode, **Spin** (pieces can be turned), now sits beside it: see **Spin mode** below. Adventure is still deferred.
 
 ## Platform: web app, not native iOS
 - **Date:** 2026-11-28
@@ -52,7 +53,7 @@
 ## Piece dealing
 - **Date:** 2026-11-28
 - **Decision:**
-  - 32 shapes (each orientation is its own shape since there's no rotation): bars of 4 and 5, 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, small and large corners, L, T and S/Z shapes.
+  - 32 shapes (each way round is its own shape: Classic has no rotation, and turning a piece in Spin swaps it for another of these shapes): bars of 4 and 5, 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, small and large corners, L, T and S/Z shapes.
   - Each shape has a weight; small and simple shapes (2×2, 4-long bars) come up more often than 3×3 squares, 5-long bars and awkward shapes.
   - **Fair deals:** a new tray of three is only dealt if all three pieces can be placed on the current board in *some* order (line clears included). Up to 40 random trays are tried; if none works (very crowded board), each piece is at least one that fits somewhere on its own. A tray of three identical shapes is rerolled.
   - Each piece gets a random colour from seven. Colour is only decoration.
@@ -70,7 +71,7 @@
   - Placing a piece slams it down (it lands slightly oversized and snaps to size). New trays spin in.
   - **Line clears go big:** the screen (board, tray and score bar) **shakes**, harder for more lines and hardest for an all clear; laser beams shoot along each cleared line across the whole screen; the screen flashes white; square shockwaves spin out from the piece; every cleared block swells, flashes white and is blasted off the board, tumbling under gravity, in a ripple outwards from the piece; confetti flies everywhere; the score jumps. A word slams in for every clear ("POP!", "BAM!", "WOW!", "BOOM!" for one line; "GREAT!", "AMAZING!", "INCREDIBLE!", "UNREAL!" for more; "ALL CLEAR!"), plus "COMBO xN" on a streak.
   - If the phone has **Reduce Motion** on, there's no shake, flying blocks, confetti, or shockwaves; blocks simply fade out with a short flash.
-  - Pieces in the tray that can't fit anywhere are greyed out, as a hint.
+  - Pieces in the tray that can't fit anywhere are greyed out, as a hint. In Spin, a piece that only fits once turned is half faded.
   - Sound effects: see **Sound** below. iPhone Safari has no vibration API, so no haptics.
 - **Why:** Martin asked for a more dynamic design, more primary colours, no rounded corners, a screen shake on line clears and a much more over-the-top clear animation. Big flat blocks with strong outlines are still easy for a child to see and grab, and the ghost and line flicker make it clear what will happen before letting go.
 
@@ -83,12 +84,12 @@
 - **Date:** 2026-11-28
 - **Decision:**
   - Every sound is **made in code** with the Web Audio API (`js/sound.js`), with no sound files. Nothing extra to download or cache, it works offline, and it needs no third-party scripts.
-  - Sounds: a blip on picking up a piece, a boing when it's dropped off the board and goes back, a thunk on placing (deeper for bigger pieces), and a laser zap, a ripple of pops and a rising jingle on a line clear (longer and higher for more lines, with a boom for two or more). A streak raises the pitch of the clear and adds a climbing "whoop". An all clear adds a boom and a trumpet fanfare. A new set of pieces whooshes and ticks in. Game over plays a gentle, silly "wah wah wahhh", followed by a sparkly run if it's a new best score.
+  - Sounds: a blip on picking up a piece, a boing when it's dropped off the board and goes back, a swish and click when a piece turns (Spin), a thunk on placing (deeper for bigger pieces), and a laser zap, a ripple of pops and a rising jingle on a line clear (longer and higher for more lines, with a boom for two or more). A streak raises the pitch of the clear and adds a climbing "whoop". An all clear adds a boom and a trumpet fanfare. A new set of pieces whooshes and ticks in. Game over plays a gentle, silly "wah wah wahhh", followed by a sparkly run if it's a new best score.
   - A **sound on/off button** (speaker icon) sits in the top-left corner, with restart in the top-right corner and the score in the middle with the best score underneath. (Revised 2026-11-28: it first sat beside restart, but Martin felt that corner looked crowded and lopsided.) The choice is saved on the phone. Turning sound on plays a short "ding-ding" so it's clear it worked.
   - iPhone only allows audio to start inside a tap, so every touch wakes the audio up. The game respects the Ring/Silent switch and mixes with any music already playing, like other games.
   - (Revised 2026-11-28: sound didn't work when the app was first opened.) iPhone only starts sound after a real tap (a click), and dragging a piece doesn't count, so a player who only drags never hears anything until they tap a button. A first try, starting the sound when a finger lifts off the board, didn't help on Martin's daughter's phone; turning the sound button off and on did. So the game first showed a start screen with a Play button, which worked. (Revised 2026-11-28: Martin preferred something lighter.) Now a message, **"Tap anywhere to play"**, sits in the empty space under the pieces instead, and the game shows behind it. Pieces can't be picked up until the first tap anywhere, which starts the sound and clears the message. (Revised 2026-11-28: play was first allowed behind the message, but a player who only drags never taps, so it stayed up with no sound. Martin asked for play to be blocked until the tap.) It only appears when sound is on and not already playing: not when the sound button is off, not behind the game-over box, and again after coming back to the app only if iOS has paused the sound.
   - A compressor sits after the master volume so lots of sounds at once (a big clear plus a combo) don't distort. Small, frequent sounds (pick up, place) are quieter than the big moments.
-  - The score text shrinks once it reaches 5 digits, and a little more on small phones (iPhone SE), so a long score still fits between the two buttons.
+  - The score text shrinks once it reaches 5 digits, and a little more on small phones (iPhone SE), so a long score still fits between the two buttons. (Fixed 2026-12-04: the score's line now keeps its height when the text shrinks. It used to get about 15px shorter, but the board wasn't laid out again for the extra room, so it was drawn slightly stretched and pieces could land a little away from where they were dropped. Switching mode would have made this happen more often.)
 - **Why:** Martin asked for sounds. Making them in code keeps the game small and offline-friendly, and lets each sound change with the size of the clear and the streak, so bigger moves sound bigger. The mute button means it can be played quietly without finding the silent switch.
 
 ## Space under the status bar
@@ -99,6 +100,7 @@
 ## Saving
 - **Date:** 2026-11-28
 - **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. A finished game stays saved until a new one starts, so the final score still shows if the app is closed right after the last move. A loaded game is checked first: an empty tray is refilled and game over is worked out again. The restart button asks before throwing away a game with points.
+- **Update (2026-12-04, Spin mode):** each mode saves its own game and best score. Classic keeps the original keys (`blockpop.game.v1` and `blockpop.best`), so games and best scores from before there were modes carry on; a saved game with no mode is a Classic game. Spin uses `blockpop.spin.game.v1` and `blockpop.spin.best`, and `blockpop.mode` remembers the mode played last. Switching to a mode whose last game had ended starts a new game there, because that game's end was already shown.
 
 ## Offline and updates
 - **Date:** 2026-11-28
@@ -117,6 +119,27 @@
 - **How it knows:** the home-screen app reports `display-mode: standalone` (and the older iOS-only `navigator.standalone`). A browser tab reports neither. The phone type comes from the browser's user agent.
 - **Why:** Martin asked for it on iPhone, then on Android Chrome too. The home-screen app works offline and fills the screen. On iPhone it also keeps its own saved game and best score, separate from Safari's, so a score made in Safari doesn't carry over. On Android the installed app shares Chrome's storage, so scores do carry over.
 
+## Spin mode: pieces that turn
+- **Date:** 2026-12-04
+- **Decision:** a second mode, **Spin**, where pieces can be turned. Classic plays exactly as before.
+  - **Tap to turn:** tapping a piece in the tray turns it a quarter turn clockwise. It swings round with a swish-and-click sound, and four taps bring it back round. Dragging places it, as in Classic. In Spin a piece is picked up once the finger moves 10px, not as soon as it's touched, so a slightly wobbly tap still turns the piece instead of lifting it. A touched piece shrinks a little, like a button.
+  - **Turning, not flipping:** an L never becomes a J, and an S never becomes a Z. Turned, the 32 shapes make 12 different pieces.
+  - **Hints:** a piece that only fits once turned is half faded. One that can't fit any way round is faded, as in Classic. The game ends only when nothing in the tray fits any way round.
+  - **Fair deals:** the same rule as Classic, except that the check that all three pieces can be placed in some order lets them be turned. Pieces arrive the way round they were picked; turning them is up to the player. Three of the same piece is rerolled, and a piece turned counts as the same piece.
+  - **Switch:** a **Classic | Spin** switch sits in a row of its own under the score, with the chosen mode in yellow. Switching to Spin slams "SPIN!" onto the board with "TAP A PIECE TO SPIN IT" under it; switching back shows "CLASSIC!". The game opens in the mode played last.
+  - **Separate games and best scores:** each mode keeps its own game in progress and its own best score (see **Saving**). Switching puts the current game away and picks up the other mode's game where it was left.
+  - The switch does nothing between a game's last move and the "No more room!" box (about a second), so that game's final score is always shown. The box then covers the switch until a new game starts.
+  - **Layout:** the switch makes the top bar about 42px taller. The board shrinks a little on short screens so the space under the pieces for "Tap anywhere to play" is always kept: on an iPhone SE (2nd or 3rd generation) home screen its squares are 40px instead of 42px. On taller iPhones the board's size is set by the screen's width, so it hasn't changed.
+- **Why:**
+  - Martin passed on a request for pieces that can be rotated, as a separate mode so the current game stays as it is.
+  - "Spin" is one short word a child can read, and it says what's different.
+  - A tap is the simplest touch there is. Turn buttons on each piece would be small targets and would crowd the tray. Turning one way only means there's no direction to choose: keep tapping until it looks right.
+  - Turning makes the game easier, so Spin scores would beat Classic best scores unfairly. Separate best scores keep both worth chasing, and separate saved games mean trying the other mode never costs a game in progress.
+  - Half-faded pieces show at a glance which pieces need turning, without giving away where they go.
+  - The fair-deal check allows turns because the player can turn: a tray that only works with a piece turned is still fair in Spin, and it gives turning something to do.
+  - The switch is always on screen and one tap away, with no menu to find.
+
 ## Testing
 - **Date:** 2026-11-28
 - **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start, the update banner and sound (the right sounds play, mute works and is saved, and every sound renders audibly without clipping). Most checks run as the home-screen app (the test fakes `navigator.standalone`); the iPhone SE check runs as a Safari tab and checks the "Add to Home Screen" tip shows, stays clear of the pieces and stays hidden once closed. An Android (Pixel 7) check runs as a Chrome tab, stands in for Chrome's install prompt, and checks the menu steps, the Install button, saying no, and installing. Run both before pushing.
+- **Update (2026-12-04, Spin mode):** the unit tests check that every shape turns into another dealt shape, that four turns come back round and nothing is ever flipped, that only Spin allows turning, that Spin deals fair trays quickly, and they play random Spin games to the end. The browser test plays Spin on its own as the home-screen app: new players start in Classic, switching keeps the Classic game, taps turn pieces (small wobbles included), a turned piece can be dragged in to clear a line, a tap doesn't turn pieces in Classic, the Spin game, the mode played last and both best scores survive a reload, and the switch does nothing just after a game ends. It also checks that the space for "Tap anywhere to play" is kept on the iPhone SE.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   SIZE, SHAPES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
   dealTray, newGame, playMove, trayFits, isValidState, repairState,
+  ROTATE_CW, orientations, familyOf, pieceFits, rotatePiece, canRotate, modeOf,
 } from '../js/logic.js';
 
 // Small seeded RNG so tests are repeatable.
@@ -229,6 +230,180 @@ test('dealing stays fast on crowded boards', () => {
     for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
     const t0 = performance.now();
     dealTray(b, r);
+    worst = Math.max(worst, performance.now() - t0);
+  }
+  assert.ok(worst < 150, `slowest deal took ${worst.toFixed(1)}ms`);
+});
+
+// ---- Spin mode (pieces can be turned) ----
+
+// A shape drawn as text rows, e.g. ['#.', '##'].
+const rowsOf = (shape) => Array.from({ length: shape.height }, (_, r) =>
+  Array.from({ length: shape.width }, (_, c) => (shape.cells.some(([y, x]) => y === r && x === c) ? '#' : '.')).join(''));
+// Text rows turned a quarter turn clockwise: each new row is an old column read bottom to top.
+const turnRows = (rows) => Array.from({ length: rows[0].length }, (_, c) => rows.map((row) => row[c]).reverse().join(''));
+
+// Full board apart from the diagonal (so no line is complete) and a 1x4 slot
+// down the left edge: only an upright bar fits there.
+function boardWithUprightSlot() {
+  const b = new Array(SIZE * SIZE).fill(1);
+  for (let i = 0; i < SIZE; i++) b[i * SIZE + i] = 0;
+  for (let r = 0; r < 4; r++) b[r * SIZE] = 0;
+  return b;
+}
+
+test('a turned shape is the same piece a quarter turn clockwise', () => {
+  for (const [id, turned] of Object.entries(ROTATE_CW)) {
+    assert.deepEqual(rowsOf(SHAPES[turned]), turnRows(rowsOf(SHAPES[id])), id);
+  }
+  assert.equal(ROTATE_CW.bar4h, 'bar4v');
+  assert.equal(ROTATE_CW.sq2, 'sq2');
+  // every shape is the turn of exactly one other, and four turns come back round
+  assert.equal(new Set(Object.values(ROTATE_CW)).size, Object.keys(SHAPES).length);
+  for (const id of Object.keys(SHAPES)) {
+    assert.equal(ROTATE_CW[ROTATE_CW[ROTATE_CW[ROTATE_CW[id]]]], id, id);
+  }
+});
+
+test('turning never flips a piece over', () => {
+  assert.notEqual(familyOf(SHAPES.l4a), familyOf(SHAPES.l4b)); // L and its mirror image
+  assert.notEqual(familyOf(SHAPES.s4h), familyOf(SHAPES.z4h));
+  assert.equal(familyOf(SHAPES.l4a), familyOf(SHAPES.l4h));
+  assert.deepEqual(orientations(SHAPES.t4a).map((s) => s.id), ['t4a', 't4d', 't4b', 't4c']);
+  assert.equal(orientations(SHAPES.sq3).length, 1);
+  assert.equal(orientations(SHAPES.bar5v).length, 2);
+  assert.equal(new Set(Object.values(SHAPES).map(familyOf)).size, 12);
+});
+
+test('games are Classic unless they say otherwise', () => {
+  assert.equal(newGame(rng(1)).mode, 'classic');
+  assert.equal(newGame(rng(1), 0, 'spin').mode, 'spin');
+  const old = newGame(rng(1));
+  delete old.mode; // saved before there were modes
+  assert.equal(modeOf(old), 'classic');
+  assert.ok(!canRotate(old));
+  assert.ok(isValidState(old));
+  assert.ok(isValidState({ ...old, mode: 'spin' }));
+  assert.ok(!isValidState({ ...old, mode: 'nope' }));
+  assert.ok(!isValidState({ ...old, mode: 'toString' }));
+});
+
+test('only Spin games can turn pieces', () => {
+  const classic = newGame(rng(1));
+  classic.tray[0] = { shape: 'l4a', color: 2 };
+  assert.equal(rotatePiece(classic, 0), null);
+  assert.equal(classic.tray[0].shape, 'l4a');
+
+  const spin = newGame(rng(1), 0, 'spin');
+  spin.tray = [{ shape: 'l4a', color: 2 }, null, { shape: 'sq2', color: 3 }];
+  assert.equal(rotatePiece(spin, 0).id, 'l4e');
+  assert.deepEqual(spin.tray[0], { shape: 'l4e', color: 2 });
+  assert.equal(rotatePiece(spin, 1), null); // empty slot
+  assert.equal(rotatePiece(spin, 2).id, 'sq2'); // turns, looks the same
+  spin.gameOver = true;
+  assert.equal(rotatePiece(spin, 0), null);
+});
+
+test('in Spin a piece that only fits turned keeps the game going', () => {
+  const board = boardWithUprightSlot();
+  assert.ok(!pieceFits(board, SHAPES.bar4h));
+  assert.ok(pieceFits(board, SHAPES.bar4h, true));
+
+  const classic = newGame(rng(1));
+  classic.board = board.slice();
+  classic.tray = [{ shape: 'bar4h', color: 1 }, null, null];
+  repairState(classic);
+  assert.deepEqual(trayFits(classic), [false, false, false]);
+  assert.ok(classic.gameOver);
+
+  const spin = newGame(rng(1), 0, 'spin');
+  spin.board = board.slice();
+  spin.tray = [{ shape: 'bar4h', color: 1 }, null, null];
+  repairState(spin);
+  assert.deepEqual(trayFits(spin), [true, false, false]);
+  assert.ok(!spin.gameOver);
+  assert.equal(playMove(spin, 0, 0, 0), null); // still lying down: doesn't fit
+  rotatePiece(spin, 0);
+  const m = playMove(spin, 0, 0, 0, rng(2));
+  assert.ok(m);
+  assert.equal(m.shape.id, 'bar4v');
+  assert.deepEqual(m.rows, [0]); // row 0 was only missing its first block
+  assert.ok(m.dealt);
+  assert.ok(spin.tray.every((t) => t !== null));
+});
+
+test('canPlaceAll can turn pieces when allowed', () => {
+  // Same board as 'canPlaceAll finds an order that works': only row 0 has room
+  // for a bar, so upright bars only fit if they may be turned.
+  const b = new Array(SIZE * SIZE).fill(1);
+  for (let c = 0; c < SIZE; c++) b[c] = 0;
+  b[1 * SIZE + 0] = 0;
+  b[1 * SIZE + 7] = 0;
+  for (let r = 2; r < SIZE; r++) b[r * SIZE + r - 1] = 0;
+  const bars = [SHAPES.bar5v, SHAPES.bar4v, SHAPES.bar4v];
+  assert.ok(!canPlaceAll(b, bars));
+  assert.ok(canPlaceAll(b, bars, { rotate: true }));
+  assert.ok(!canPlaceAll(b, [SHAPES.bar5v, SHAPES.bar5h], { rotate: true }));
+});
+
+test('Spin deals trays that fit when turned, even on crowded boards', () => {
+  const r = rng(13);
+  for (let i = 0; i < 200; i++) {
+    const tray = dealTray(createBoard(), r, true);
+    assert.ok(canPlaceAll(createBoard(), tray.map((t) => SHAPES[t.shape]), { rotate: true }));
+    assert.ok(!tray.every((t) => familyOf(SHAPES[t.shape]) === familyOf(SHAPES[tray[0].shape])), 'three of the same piece');
+  }
+  const board = boardWithUprightSlot();
+  for (let i = 0; i < 50; i++) {
+    const tray = dealTray(board, r, true);
+    for (const t of tray) assert.ok(pieceFits(board, SHAPES[t.shape], true), t.shape);
+    assert.ok(canPlaceAll(board, tray.map((t) => SHAPES[t.shape]), { rotate: true }), tray.map((t) => t.shape).join());
+  }
+});
+
+test('random Spin games play to completion and stay consistent', () => {
+  let turned = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const r = rng(seed);
+    const state = newGame(r, 0, 'spin');
+    let moves = 0;
+    while (!state.gameOver && moves < 3000) {
+      const options = []; // [tray index, quarter turns, row, col]
+      state.tray.forEach((t, i) => {
+        if (!t) return;
+        orientations(SHAPES[t.shape]).forEach((s, turns) => {
+          for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
+            if (canPlace(state.board, s, row, col)) options.push([i, turns, row, col]);
+          }
+        });
+      });
+      assert.ok(options.length > 0, 'not game over but no move available');
+      const [i, turns, row, col] = options[Math.floor(r() * options.length)];
+      for (let k = 0; k < turns; k++) assert.ok(rotatePiece(state, i));
+      turned += turns;
+      const before = state.score;
+      const m = playMove(state, i, row, col, r);
+      assert.ok(m);
+      assert.equal(state.score, before + m.points);
+      assert.equal(state.mode, 'spin');
+      assert.ok(isValidState(JSON.parse(JSON.stringify(state))));
+      moves++;
+    }
+    assert.ok(state.gameOver, `seed ${seed} never ended`);
+    // Over means over: no piece fits any way round.
+    for (const t of state.tray) if (t) assert.ok(!pieceFits(state.board, SHAPES[t.shape], true));
+  }
+  assert.ok(turned > 50, `only ${turned} turns`);
+});
+
+test('Spin dealing stays fast on crowded boards', () => {
+  const r = rng(9);
+  let worst = 0;
+  for (let n = 0; n < 200; n++) {
+    const b = createBoard().map(() => (r() < 0.5 ? 1 : 0));
+    for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
+    const t0 = performance.now();
+    dealTray(b, r, true);
     worst = Math.max(worst, performance.now() - t0);
   }
   assert.ok(worst < 150, `slowest deal took ${worst.toFixed(1)}ms`);
