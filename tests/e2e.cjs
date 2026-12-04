@@ -377,7 +377,62 @@ async function main() {
     assert.ok(L.trayY + L.trayH <= L.h, 'tray fits on screen');
     await p2.screenshot({ path: path.join(SHOTS, '8-iphone-se.png') });
 
-    // 11) Opening the restart dialog mid-drag cancels the drag. Run last, in
+    // 11) Android phone in a Chrome tab: the tip waits for Chrome's install
+    // prompt, falls back to the menu steps, and offers an Install button
+    // once Chrome offers the prompt. The test stands in for Chrome's prompt
+    // (and blocks any real one) so it behaves the same every run.
+    const android = await browser.newContext({ ...devices['Pixel 7'], hasTouch: true });
+    await android.addInitScript(() => {
+      window.addEventListener('beforeinstallprompt', (e) => { if (!e.fake) e.stopImmediatePropagation(); }, true);
+      window.offerInstall = (outcome) => {
+        const e = new Event('beforeinstallprompt', { cancelable: true });
+        e.fake = true;
+        e.prompt = () => { window.prompted = (window.prompted || 0) + 1; return Promise.resolve(); };
+        e.userChoice = Promise.resolve({ outcome });
+        window.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+    });
+    const pa = await android.newPage();
+    pa.on('pageerror', (e) => errors.push(String(e)));
+    const tipState = () => pa.evaluate(() => {
+      const shown = (id) => !document.getElementById(id).hidden;
+      return { tip: shown('install'), steps: shown('install-android'), ios: shown('install-ios'), button: shown('install-button') };
+    });
+    await pa.goto(URL);
+    await pa.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.equal((await tipState()).tip, false, 'android tip waits for the install prompt');
+    await pa.waitForFunction(() => !document.getElementById('install').hidden, null, { timeout: 5000 });
+    assert.deepEqual(await tipState(), { tip: true, steps: true, ios: false, button: false }, 'menu steps when Chrome offers no prompt');
+    await tapToPlay(pa);
+    await pa.waitForTimeout(500);
+    await pa.screenshot({ path: path.join(SHOTS, '9-android-steps.png') });
+    // Chrome offers the prompt; the player says no, so the steps come back.
+    assert.equal(await pa.evaluate(() => window.offerInstall('dismissed')), true, 'Chrome\'s own install bar held back');
+    assert.deepEqual(await tipState(), { tip: true, steps: false, ios: false, button: true }, 'install button shown');
+    let La = await pa.evaluate(() => window.blockPop.layout);
+    const tipTopA = await pa.evaluate(() => {
+      const c = document.getElementById('game').getBoundingClientRect();
+      return document.getElementById('install').getBoundingClientRect().top - c.top;
+    });
+    assert.ok(La.trayY + La.trayH <= tipTopA, 'tray clear of the android tip');
+    await pa.screenshot({ path: path.join(SHOTS, '10-android-install.png') });
+    await pa.tap('#install-button');
+    await pa.waitForFunction(() => !document.getElementById('install-android').hidden);
+    assert.equal(await pa.evaluate(() => window.prompted), 1, 'install prompt opened');
+    assert.deepEqual(await tipState(), { tip: true, steps: true, ios: false, button: false }, 'steps again after saying no');
+    // Offered again; this time the player installs, and the tip goes for good.
+    await pa.evaluate(() => window.offerInstall('accepted'));
+    await pa.tap('#install-button');
+    await pa.waitForFunction(() => document.getElementById('install').hidden);
+    assert.equal(await pa.evaluate(() => window.prompted), 2, 'install prompt opened again');
+    await pa.reload();
+    await pa.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    await pa.waitForTimeout(3500);
+    assert.equal((await tipState()).tip, false, 'tip stays hidden after installing');
+    await android.close();
+
+    // 12) Opening the restart dialog mid-drag cancels the drag. Run last, in
     // its own context: Chrome's touch emulation drops the next tap after a
     // dialog opens under a finger that is still down.
     const c3 = await browser.newContext({ ...iphone, hasTouch: true });

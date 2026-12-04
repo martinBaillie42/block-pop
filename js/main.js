@@ -857,10 +857,14 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- "Add to Home Screen" tip ----------
-// In an iPhone browser tab (not the home-screen app) a tip at the bottom
-// explains how to install the game. A web page can't install itself on iOS,
-// so this is the most it can do. Hiding the tip is remembered.
+// In a phone's browser tab (not the home-screen app) a tip at the bottom
+// explains how to install the game. Hiding the tip is remembered.
+//  - iPhone/iPad: a page can't install itself, so the tip gives the steps.
+//  - Android: Chrome offers its own install prompt (beforeinstallprompt), so
+//    the tip has an Install button that opens it. Browsers that don't offer
+//    it (or not yet) get the menu steps instead.
 const INSTALL_HINT_KEY = 'blockpop.installHint.hidden';
+const ANDROID_PROMPT_WAIT_MS = 3000;
 const installHint = el('install');
 function isInstalled() {
   return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
@@ -869,19 +873,62 @@ function isIOS() {
   return /iPhone|iPad|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // iPad asking for the desktop site
 }
-const wantInstallHint = !isInstalled() && isIOS() && storageGet(INSTALL_HINT_KEY) !== '1';
+const isAndroid = /Android/.test(navigator.userAgent);
+const hintHidden = () => storageGet(INSTALL_HINT_KEY) === '1';
+const wantInstallHint = !isInstalled() && (isIOS() || isAndroid) && !hintHidden();
+let installPrompt = null; // Chrome's deferred install prompt, once offered
+// Android waits briefly before showing the tip, so Chrome has time to offer
+// its install prompt and the tip doesn't change under the player's eyes.
+let installHintReady = !isAndroid;
+
 // The update banner takes the same spot and matters more, so it wins.
 function showInstallHint() {
-  const show = wantInstallHint && storageGet(INSTALL_HINT_KEY) !== '1' && el('update').hidden;
-  if (installHint.hidden === !show) return;
-  installHint.hidden = !show;
-  relayout();
+  const show = wantInstallHint && installHintReady && !hintHidden() && el('update').hidden;
+  el('install-ios').hidden = !isIOS();
+  el('install-android').hidden = !isAndroid || !!installPrompt;
+  el('install-prompt').hidden = !installPrompt;
+  el('install-button').hidden = !installPrompt;
+  if (installHint.hidden !== !show) installHint.hidden = !show;
+  relayout(); // the tip may have appeared, gone or changed height
+}
+function hideInstallHintForGood() {
+  storageSet(INSTALL_HINT_KEY, '1');
+  showInstallHint();
 }
 el('install-close').addEventListener('click', () => {
-  storageSet(INSTALL_HINT_KEY, '1');
   sound.play('tap');
+  hideInstallHintForGood();
+});
+
+if (wantInstallHint && isAndroid) {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault(); // Chrome shows our tip instead of its own small bar
+    installPrompt = e;
+    installHintReady = true;
+    showInstallHint();
+  });
+  setTimeout(() => {
+    if (installHintReady) return;
+    installHintReady = true;
+    showInstallHint();
+  }, ANDROID_PROMPT_WAIT_MS);
+}
+el('install-button').addEventListener('click', async () => {
+  const prompt = installPrompt;
+  if (!prompt) return;
+  sound.play('tap');
+  installPrompt = null; // each prompt can only be shown once
+  try {
+    await prompt.prompt();
+    const choice = await prompt.userChoice;
+    if (choice && choice.outcome === 'accepted') {
+      hideInstallHintForGood();
+      return;
+    }
+  } catch { /* the prompt couldn't open: fall back to the menu steps */ }
   showInstallHint();
 });
+window.addEventListener('appinstalled', hideInstallHintForGood);
 
 showInstallHint();
 relayout();

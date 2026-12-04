@@ -274,6 +274,8 @@ body {
   cursor: pointer;
 }
 #install-close:active { transform: scale(0.9); }
+#install p[hidden], #install-button[hidden] { display: none; }
+#install-button { margin-top: 10px; padding: 10px; font-size: 19px; }
 
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes slam-in { from { transform: scale(1.6) rotate(-4deg); opacity: 0; } }
