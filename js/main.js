@@ -905,6 +905,9 @@ if ('serviceWorker' in navigator) {
     window.location.reload();
   });
 
+  // Ask the phone to keep the game's saved files even when storage runs low.
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
   navigator.serviceWorker.register('sw.js').then((reg) => {
     if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg);
     reg.addEventListener('updatefound', () => {
