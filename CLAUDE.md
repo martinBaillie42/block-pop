@@ -5,7 +5,7 @@ Block Pop is an ad-free block-placing puzzle game. Martin is building it for his
 ## Key facts
 - **What it is:** a web app (HTML/CSS/JavaScript) that she adds to her iPhone home screen through Safari (Share → Add to Home Screen). It is not a native iOS app and won't go on the App Store.
 - **Hosting:** this public repo, served by GitHub Pages. Every push to `main` deploys.
-- **Scope:** Classic mode first (endless play for a high score). Adventure mode comes later.
+- **Scope:** Classic mode (endless play for a high score) and Spin mode (the same, but pieces can be turned). Adventure mode comes later.
 - **Audience:** a child playing on an iPhone in Safari, installed to the home screen. Design for touch, portrait, and small screens first.
 
 ## Docs (the repo is the source of truth)

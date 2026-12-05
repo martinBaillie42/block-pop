@@ -5,14 +5,28 @@ export const SIZE = 8;
 export const TRAY_SIZE = 3;
 export const COLOR_COUNT = 7;
 
+// Game modes (see docs/decisions.md, "Spin mode"). Classic: pieces are placed
+// exactly as dealt. Spin: tapping a piece in the tray turns it a quarter turn.
+export const MODES = {
+  classic: { rotate: false },
+  spin: { rotate: true },
+};
+export const DEFAULT_MODE = 'classic';
+const MODE_NAMES = Object.keys(MODES);
+export const isMode = (mode) => MODE_NAMES.includes(mode);
+// Games saved before modes existed have no `mode`: they are Classic games.
+export const modeOf = (state) => (isMode(state.mode) ? state.mode : DEFAULT_MODE);
+export const canRotate = (state) => MODES[modeOf(state)].rotate;
+
 // Scoring constants (see docs/decisions.md, "Scoring").
 export const POINTS_PER_BLOCK = 1;
 export const POINTS_PER_LINE = 20;
 export const BOARD_CLEAR_BONUS = 300;
 export const STREAK_GRACE = 3; // placements in a row without a clear before the streak resets
 
-// Shapes are drawn with '#' for a block. No rotation in play, so each
-// orientation is its own shape. `w` is the relative chance of being dealt.
+// Shapes are drawn with '#' for a block. Each way round of a piece is its own
+// shape: Classic deals them as they are, and Spin turns one into another
+// (ROTATE_CW below). `w` is the relative chance of being dealt.
 const SHAPE_DEFS = [
   // bars (no single block or bars shorter than 4)
   { id: 'bar4h', w: 2.5, rows: ['####'] },
@@ -70,6 +84,31 @@ export const SHAPES = Object.fromEntries(SHAPE_DEFS.map((d) => [d.id, buildShape
 const SHAPE_LIST = Object.values(SHAPES);
 const TOTAL_WEIGHT = SHAPE_LIST.reduce((sum, s) => sum + s.weight, 0);
 
+// Spin mode turns a shape a quarter turn clockwise: the block at (r, c) moves
+// to (c, height - 1 - r). Every way round of every piece is in SHAPES, so a
+// turned shape is always another dealt shape; ROTATE_CW names it.
+const shapeKey = (cells, width, height) => `${width}x${height}:${cells.map(([r, c]) => r * 10 + c).sort((a, b) => a - b)}`;
+const BY_KEY = new Map(SHAPE_LIST.map((s) => [shapeKey(s.cells, s.width, s.height), s.id]));
+export const ROTATE_CW = Object.fromEntries(SHAPE_LIST.map((s) => {
+  const turned = BY_KEY.get(shapeKey(s.cells.map(([r, c]) => [c, s.height - 1 - r]), s.height, s.width));
+  if (!turned) throw new Error(`no shape for ${s.id} turned`);
+  return [s.id, turned];
+}));
+
+// Every different way round a shape can be turned, itself first. Mirror
+// images (an L and a J, an S and a Z) are different pieces: turning a piece
+// never flips it over.
+export function orientations(shape) {
+  const all = [shape];
+  if (!ROTATE_CW[shape.id]) return all; // a shape that is never dealt (tests)
+  for (let id = ROTATE_CW[shape.id]; id !== shape.id; id = ROTATE_CW[id]) all.push(SHAPES[id]);
+  return all;
+}
+
+// Shapes that are the same piece turned share a family name.
+const FAMILY = Object.fromEntries(SHAPE_LIST.map((s) => [s.id, orientations(s).map((o) => o.id).sort()[0]]));
+export const familyOf = (shape) => FAMILY[shape.id] ?? shape.id;
+
 export function createBoard() {
   return new Array(SIZE * SIZE).fill(0);
 }
@@ -89,6 +128,12 @@ export function fitsAnywhere(board, shape) {
     }
   }
   return false;
+}
+
+// True if the piece fits somewhere: as it is, or turned any way round when
+// `rotate` is on (Spin mode).
+export function pieceFits(board, shape, rotate = false) {
+  return (rotate ? orientations(shape) : [shape]).some((s) => fitsAnywhere(board, s));
 }
 
 // Rows and columns that would be complete if `shape` were placed at row/col.
@@ -151,24 +196,28 @@ function pickShape(rng) {
 }
 
 // True if every shape in `shapes` can be placed, in some order, on `board`
-// (line clears included). Gives up and answers true after `budget` placements
-// to keep dealing fast, so callers should first check that each shape fits
-// somewhere on its own (dealTray does).
-export function canPlaceAll(board, shapes, budget = { left: 4000 }) {
+// (line clears included), turning them any way round if `rotate` is on.
+// Gives up and answers true after `budget` placements to keep dealing fast,
+// so callers should first check that each shape fits somewhere on its own
+// (dealTray does).
+export function canPlaceAll(board, shapes, { budget = { left: 4000 }, rotate = false } = {}) {
   if (shapes.length === 0) return true;
   const tried = new Set();
   for (let i = 0; i < shapes.length; i++) {
-    const shape = shapes[i];
-    if (tried.has(shape.id)) continue;
-    tried.add(shape.id);
+    // The same piece twice: trying either one first is the same search.
+    const key = rotate ? familyOf(shapes[i]) : shapes[i].id;
+    if (tried.has(key)) continue;
+    tried.add(key);
     const rest = shapes.filter((_, j) => j !== i);
-    for (let row = 0; row <= SIZE - shape.height; row++) {
-      for (let col = 0; col <= SIZE - shape.width; col++) {
-        if (!canPlace(board, shape, row, col)) continue;
-        if (--budget.left <= 0) return true;
-        const next = board.slice();
-        placeAndClear(next, shape, row, col);
-        if (canPlaceAll(next, rest, budget)) return true;
+    for (const shape of rotate ? orientations(shapes[i]) : [shapes[i]]) {
+      for (let row = 0; row <= SIZE - shape.height; row++) {
+        for (let col = 0; col <= SIZE - shape.width; col++) {
+          if (!canPlace(board, shape, row, col)) continue;
+          if (--budget.left <= 0) return true;
+          const next = board.slice();
+          placeAndClear(next, shape, row, col);
+          if (canPlaceAll(next, rest, { budget, rotate })) return true;
+        }
       }
     }
   }
@@ -180,36 +229,42 @@ const ATTEMPT_BUDGET = 3000;
 
 // Deals three shapes. Prefers a set that can all be placed (in some order) on
 // the current board, so a game only ends when the player boxes themselves in.
-export function dealTray(board, rng = Math.random) {
+// With `rotate` on (Spin mode) the pieces may be turned to fit, and a piece
+// is dealt the way round it was picked: turning it is up to the player.
+export function dealTray(board, rng = Math.random, rotate = false) {
   const color = () => 1 + Math.floor(rng() * COLOR_COUNT);
   const asTray = (shapes) => shapes.map((s) => ({ shape: s.id, color: color() }));
+  // Three of the same piece is dull. In Spin, an L three ways round is still
+  // three Ls.
+  const same = rotate ? (a, b) => familyOf(a) === familyOf(b) : (a, b) => a.id === b.id;
 
   // One shared search budget across all attempts keeps a single deal fast
   // (a few milliseconds) even on a crowded board.
   let remaining = DEAL_BUDGET;
   for (let attempt = 0; attempt < 40 && remaining > 0; attempt++) {
     const shapes = [pickShape(rng), pickShape(rng), pickShape(rng)];
-    if (shapes[0].id === shapes[1].id && shapes[1].id === shapes[2].id) continue;
+    if (same(shapes[0], shapes[1]) && same(shapes[1], shapes[2])) continue;
     // Cheap check first. canPlaceAll answers true when its budget runs out, so
     // without this a piece that fits nowhere could slip into the tray.
-    if (!shapes.every((s) => fitsAnywhere(board, s))) continue;
+    if (!shapes.every((s) => pieceFits(board, s, rotate))) continue;
     const allowed = Math.min(ATTEMPT_BUDGET, remaining);
     const budget = { left: allowed };
-    const ok = canPlaceAll(board, shapes, budget);
+    const ok = canPlaceAll(board, shapes, { budget, rotate });
     remaining -= allowed - Math.max(0, budget.left);
     if (ok) return asTray(shapes);
   }
   // Very crowded board: deal shapes that at least fit on their own.
-  const fitting = SHAPE_LIST.filter((s) => fitsAnywhere(board, s));
+  const fitting = SHAPE_LIST.filter((s) => pieceFits(board, s, rotate));
   const pool = fitting.length ? fitting : SHAPE_LIST;
   return asTray([0, 1, 2].map(() => pool[Math.floor(rng() * pool.length)]));
 }
 
-export function newGame(rng = Math.random, best = 0) {
+export function newGame(rng = Math.random, best = 0, mode = DEFAULT_MODE) {
   const board = createBoard();
   return {
+    mode,
     board,
-    tray: dealTray(board, rng),
+    tray: dealTray(board, rng, MODES[mode].rotate),
     score: 0,
     best,
     streak: 0,
@@ -218,8 +273,22 @@ export function newGame(rng = Math.random, best = 0) {
   };
 }
 
+// Whether each tray piece can still be placed: as it is in Classic, or turned
+// any way round in Spin. A piece that can't is shown faded.
 export function trayFits(state) {
-  return state.tray.map((item) => item !== null && fitsAnywhere(state.board, SHAPES[item.shape]));
+  const rotate = canRotate(state);
+  return state.tray.map((item) => item !== null && pieceFits(state.board, SHAPES[item.shape], rotate));
+}
+
+// Spin mode: turns the piece in tray slot `trayIndex` a quarter turn
+// clockwise (mutating `state`). Returns the turned shape, or null when the
+// piece can't be turned (Classic, an empty slot, or the game is over).
+export function rotatePiece(state, trayIndex) {
+  if (!canRotate(state) || state.gameOver) return null;
+  const item = state.tray[trayIndex];
+  if (!item) return null;
+  item.shape = ROTATE_CW[item.shape];
+  return SHAPES[item.shape];
 }
 
 // Applies a move to `state` (mutating it). Returns null if the move is not
@@ -249,7 +318,7 @@ export function playMove(state, trayIndex, row, col, rng = Math.random) {
 
   let dealt = false;
   if (state.tray.every((t) => t === null)) {
-    state.tray = dealTray(state.board, rng);
+    state.tray = dealTray(state.board, rng, canRotate(state));
     dealt = true;
   }
   state.gameOver = !trayFits(state).some(Boolean);
@@ -273,6 +342,7 @@ export function playMove(state, trayIndex, row, col, rng = Math.random) {
 export function isValidState(s) {
   return (
     s &&
+    (s.mode === undefined || isMode(s.mode)) &&
     Array.isArray(s.board) &&
     s.board.length === SIZE * SIZE &&
     s.board.every((v) => Number.isInteger(v) && v >= 0 && v <= COLOR_COUNT) &&
@@ -292,7 +362,7 @@ const isCount = (n) => Number.isFinite(n) && n >= 0;
 // Makes a loaded game safe to resume: refills an empty tray and works out
 // game over afresh, in case it was saved by an older version.
 export function repairState(s, rng = Math.random) {
-  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng);
+  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng, canRotate(s));
   s.gameOver = !trayFits(s).some(Boolean);
   return s;
 }

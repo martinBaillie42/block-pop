@@ -1,6 +1,7 @@
 // Block Pop — screen, input and animation. Game rules live in logic.js.
 import {
-  SIZE, SHAPES, canPlace, linesCompletedBy, newGame, playMove, trayFits, isValidState, repairState,
+  SIZE, SHAPES, DEFAULT_MODE, canPlace, fitsAnywhere, linesCompletedBy, newGame, playMove, trayFits,
+  isValidState, repairState, rotatePiece, canRotate, modeOf, isMode,
 } from './logic.js';
 import * as sound from './sound.js';
 
@@ -30,8 +31,14 @@ function mix(a, b, t) {
 }
 
 // ---------- storage ----------
-const SAVE_KEY = 'blockpop.game.v1';
-const BEST_KEY = 'blockpop.best';
+// Each mode keeps its own saved game and best score, so switching mode never
+// loses a game. Classic uses the keys from before there were modes, so games
+// and best scores saved then carry on.
+const STORE = {
+  classic: { game: 'blockpop.game.v1', best: 'blockpop.best' },
+  spin: { game: 'blockpop.spin.game.v1', best: 'blockpop.spin.best' },
+};
+const MODE_KEY = 'blockpop.mode'; // the mode played last
 
 function storageGet(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -40,34 +47,41 @@ function storageSet(key, value) {
   try { localStorage.setItem(key, value); } catch { /* private mode or full: play on without saving */ }
 }
 
-function loadBest() {
-  const n = Number(storageGet(BEST_KEY));
+function loadBest(mode) {
+  const n = Number(storageGet(STORE[mode].best));
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 // A finished game stays saved (with gameOver set) until a new game starts,
 // so the final score is shown even if the app is closed straight away.
-function loadGame(best) {
+function loadGame(mode) {
+  const best = loadBest(mode);
+  let game = null;
   try {
-    const saved = JSON.parse(storageGet(SAVE_KEY));
+    const saved = JSON.parse(storageGet(STORE[mode].game));
     // A saved tray may hold a shape a later version removed: deal a fresh
     // tray (repairState refills an empty one) rather than lose the game.
     if (saved && Array.isArray(saved.tray) && saved.tray.some((t) => t && !SHAPES[t.shape])) {
       saved.tray = saved.tray.map(() => null);
     }
-    if (isValidState(saved)) return repairState({ ...saved, best: Math.max(best, saved.best ?? 0) });
+    if (isValidState(saved) && modeOf(saved) === mode) {
+      game = repairState({ ...saved, mode, best: Math.max(best, saved.best ?? 0) });
+    }
   } catch { /* fall through to a new game */ }
-  return newGame(Math.random, best);
+  game ??= newGame(Math.random, best, mode);
+  game.startBest ??= game.best; // to spot a new best score at game over
+  return game;
 }
 
 function saveGame() {
-  storageSet(BEST_KEY, String(state.best));
-  storageSet(SAVE_KEY, JSON.stringify(state));
+  const keys = STORE[modeOf(state)];
+  storageSet(keys.best, String(state.best));
+  storageSet(keys.game, JSON.stringify(state));
 }
 
 // ---------- state ----------
-let state = loadGame(loadBest());
-state.startBest ??= state.best;
+const lastMode = storageGet(MODE_KEY);
+let state = loadGame(isMode(lastMode) ? lastMode : DEFAULT_MODE);
 let shownScore = state.score;
 
 const canvas = document.getElementById('game');
@@ -80,6 +94,10 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').match
 
 let L = null; // layout, in CSS pixels
 let drag = null; // { index, x, y, lift, start, target: {row, col} | null }
+// Spin mode: a finger down on a tray piece that may yet be a tap (turn the
+// piece) or a drag. { index, x, y, pointerId, pointerType }
+let press = null;
+let turns = [null, null, null]; // Spin mode: each tray slot's turn animation
 let animations = [];
 let trayBornAt = performance.now();
 let gameOverTimer = 0;
@@ -104,16 +122,26 @@ function layout() {
   }
   const fullH = h;
   h = Math.max(1, h - reserve);
-  const cell = Math.floor(Math.min((w - gutter * 2) / SIZE, (h * 0.66) / SIZE, 64));
+  const minTop = 17; // the board panel's border, and a little space under the mode switch
+  const minGap = 28; // between board and tray: room for the board panel's border
+  const hintRoom = Math.round(tapHintSize(w) * 1.6); // under the tray, for "Tap anywhere to play"
+  const cell = Math.floor(Math.min(
+    (w - gutter * 2) / SIZE,
+    (h * 0.66) / SIZE,
+    // Short screens: a smaller board, so a tray 2.4 cells tall still fits.
+    (h - minTop - minGap - hintRoom) / (SIZE + 2.4),
+    64,
+  ));
   const boardSize = cell * SIZE;
   const slotW = (w - gutter * 2) / 3;
   // Tray pieces are shown a bit smaller than on the board; extra-wide ones
   // shrink further to stay inside their slot (see trayCellFor).
   const trayCell = Math.min(cell * 0.62, slotW / 4.2);
-  const trayH = Math.min(Math.max(trayCell * 5.2, cell * 3), Math.max(cell * 2.4, h - boardSize - 40));
-  const gap = Math.max(28, cell * 0.55); // room for the board panel's border
+  const gap = Math.max(minGap, cell * 0.55);
+  const trayH = Math.min(Math.max(trayCell * 5.2, cell * 3), Math.max(cell * 2.4, h - minTop - boardSize - gap - hintRoom));
   const total = boardSize + gap + trayH;
-  const top = Math.max(11, (h - total) * 0.45); // clear of the board panel's border
+  // A little above the middle, keeping the room under the tray.
+  const top = Math.max(minTop, Math.min((h - total) * 0.45, h - total - hintRoom));
   L = {
     w, h: fullH, bottom: h, cell, boardSize, slotW, trayCell, trayH,
     boardX: Math.round((w - boardSize) / 2),
@@ -121,6 +149,11 @@ function layout() {
     trayY: Math.round(top + boardSize + gap),
     gutter,
   };
+}
+
+// Text size of "Tap anywhere to play" (see drawTapHint).
+function tapHintSize(w) {
+  return Math.round(Math.min(22, Math.max(15, w * 0.05)));
 }
 
 function trayCellFor(shape) {
@@ -267,12 +300,20 @@ function drawBoard(now) {
 
 function drawTray(now) {
   const fits = trayFits(state);
+  const turnable = canRotate(state);
   const born = reduceMotion ? 1 : Math.min(1, (now - trayBornAt) / 380);
   state.tray.forEach((item, i) => {
     if (!item || (drag && drag.index === i)) return;
     const shape = SHAPES[item.shape];
     const { x, y } = slotCenter(i);
-    const cs = trayCellFor(shape);
+    let cs = trayCellFor(shape);
+    let turn = 0;
+    if (turns[i]) {
+      const pose = turnPose(turns[i], shape, now);
+      if (pose.done) turns[i] = null;
+      else ({ cs, angle: turn } = pose);
+    }
+    if (press && press.index === i) cs *= PRESSED;
     const raw = Math.max(0, Math.min(1, born * 1.35 - i * 0.17));
     const appear = easeOutBack(raw);
     if (appear <= 0) return;
@@ -280,8 +321,43 @@ function drawTray(now) {
     const oy = y - (shape.height * cs) / 2;
     // New pieces spin in, alternating direction.
     const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
-    drawShape(shape, item.color, ox, oy, cs, fits[i] ? 1 : 0.3, appear, spin);
+    // Faded: it can't go on the board. Half faded (Spin): only once turned.
+    const alpha = !fits[i] ? 0.3 : turnable && !fitsAnywhere(state.board, shape) ? 0.6 : 1;
+    drawShape(shape, item.color, ox, oy, cs, alpha, appear, spin + turn);
   });
+}
+
+// ---------- turning pieces (Spin mode) ----------
+const TURN_MS = 220;
+const PRESSED = 0.9; // a pressed tray piece shrinks a little, like a button
+
+// How far a tray piece has got with its turn: the angle still to go (it is
+// drawn turned back by that much) and its cell size, which changes when a
+// long piece turns between lying down and standing up.
+function turnPose(turn, shape, now) {
+  const t = (now - turn.start) / TURN_MS;
+  if (t >= 1) return { done: true, angle: 0, cs: trayCellFor(shape) };
+  const e = easeOutBack(t);
+  return { done: false, angle: turn.from * (1 - e), cs: turn.fromCs + (trayCellFor(shape) - turn.fromCs) * e };
+}
+
+const turning = (now) => turns.some((t) => t && now - t.start < TURN_MS);
+
+// Turns tray piece `index` a quarter turn clockwise. `scale` is how big it
+// was drawn just before (smaller if a finger was pressing it).
+function turnPiece(index, scale = 1) {
+  const item = state.tray[index];
+  if (!item) return;
+  const now = performance.now();
+  const before = SHAPES[item.shape];
+  const pose = turns[index] ? turnPose(turns[index], before, now) : { angle: 0, cs: trayCellFor(before) };
+  if (!rotatePiece(state, index)) return;
+  // The turned piece starts drawn a quarter turn back (plus whatever was left
+  // of a turn still going), so it looks like the old one, then swings round.
+  turns[index] = reduceMotion ? null : { start: now, from: pose.angle - Math.PI / 2, fromCs: pose.cs * scale };
+  sound.play('turn');
+  saveGame();
+  requestRender();
 }
 
 function drawDragged(now) {
@@ -441,7 +517,7 @@ let tapHint = false;
 function drawTapHint() {
   if (!tapHint) return;
   const top = L.trayY + L.trayH;
-  const size = Math.round(Math.min(22, Math.max(15, L.w * 0.05)));
+  const size = tapHintSize(L.w);
   const y = Math.min((top + L.bottom) / 2, L.bottom - size * 0.8);
   ctx.save();
   ctx.font = `italic 900 ${size}px ${FONT}`;
@@ -528,7 +604,7 @@ function frame(now) {
     drag.vx *= 0.75;
   }
   draw(now);
-  const trayAnimating = now - trayBornAt < 700;
+  const trayAnimating = now - trayBornAt < 700 || turning(now);
   if (animations.length || drag || shake || trayAnimating || shownScore !== state.score) requestRender();
 }
 
@@ -564,24 +640,48 @@ function updateTarget(now = performance.now()) {
 
 const overlayOpen = () => !el('gameover').hidden || !el('confirm').hidden;
 
+// How far (px) a finger can wobble on a piece and still count as a tap.
+const TAP_SLOP = 10;
+
 canvas.addEventListener('pointerdown', (e) => {
   // While "Tap anywhere to play" shows, pieces stay put until that first tap.
-  if (drag || tapHint || state.gameOver || !e.isPrimary || overlayOpen()) return;
+  if (drag || press || tapHint || state.gameOver || !e.isPrimary || overlayOpen()) return;
   const { x, y } = pointerPos(e);
   const index = trayIndexAt(x, y);
   if (index < 0 || !state.tray[index]) return;
   e.preventDefault();
   try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  const finger = { index, x, y, pointerId: e.pointerId, pointerType: e.pointerType };
+  if (canRotate(state)) {
+    // Spin: a tap turns the piece, so it only lifts once the finger moves.
+    press = finger;
+    requestRender();
+  } else {
+    startDrag(finger);
+  }
+});
+
+function startDrag({ index, x, y, pointerId, pointerType }) {
   // Fingers cover what they touch, so lift the piece above a finger. A mouse
   // pointer is precise enough to drag the piece from just above it.
-  const lift = e.pointerType === 'mouse' ? L.cell * 0.25 : L.cell * 1.4;
-  drag = { index, x, y, lift, start: performance.now(), target: null, pointerId: e.pointerId, vx: 0, tilt: 0 };
+  const lift = pointerType === 'mouse' ? L.cell * 0.25 : L.cell * 1.4;
+  drag = { index, x, y, lift, start: performance.now(), target: null, pointerId, vx: 0, tilt: 0 };
   sound.play('pickup');
   updateTarget();
   requestRender();
-});
+}
 
 canvas.addEventListener('pointermove', (e) => {
+  if (press && e.pointerId === press.pointerId) {
+    e.preventDefault();
+    const { x, y } = pointerPos(e);
+    if (Math.hypot(x - press.x, y - press.y) < TAP_SLOP) return;
+    // Moved too far for a tap: pick the piece up.
+    const finger = { ...press, x, y };
+    press = null;
+    startDrag(finger);
+    return;
+  }
   if (!drag || e.pointerId !== drag.pointerId) return;
   e.preventDefault();
   const { x, y } = pointerPos(e);
@@ -607,8 +707,28 @@ function endDrag(e, cancelled) {
   else if (!cancelled) sound.play('putBack');
   requestRender();
 }
-canvas.addEventListener('pointerup', (e) => endDrag(e, false));
-canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
+// Spin: the finger lifted without dragging, so the piece turns.
+function endPress(e, cancelled) {
+  if (!press || e.pointerId !== press.pointerId) return false;
+  const { index } = press;
+  press = null;
+  if (!cancelled && !overlayOpen()) turnPiece(index, PRESSED);
+  requestRender();
+  return true;
+}
+
+canvas.addEventListener('pointerup', (e) => endPress(e, false) || endDrag(e, false));
+canvas.addEventListener('pointercancel', (e) => endPress(e, true) || endDrag(e, true));
+
+// Lets go of any piece being dragged or pressed, e.g. when a dialog opens.
+function dropPiece() {
+  const held = drag || press;
+  if (held) {
+    try { canvas.releasePointerCapture(held.pointerId); } catch { /* ignore */ }
+  }
+  drag = null;
+  press = null;
+}
 
 // Stop iOS pinch-zoom and double-tap zoom getting in the way of play.
 document.addEventListener('gesturestart', (e) => e.preventDefault());
@@ -738,7 +858,11 @@ function commitMove(index, row, col) {
     });
   }
 
-  if (move.dealt) trayBornAt = now;
+  turns[index] = null;
+  if (move.dealt) {
+    trayBornAt = now;
+    turns = [null, null, null];
+  }
   saveGame();
 
   if (move.gameOver) {
@@ -768,19 +892,25 @@ function endGame() {
 
 function startNewGame() {
   clearTimeout(gameOverTimer);
-  state = newGame(Math.random, state.best);
+  state = newGame(Math.random, state.best, modeOf(state));
   state.startBest = state.best; // to spot a new best score at game over
-  shownScore = 0;
+  resetScreen();
+  saveGame();
+  sound.play('deal');
+  requestRender();
+}
+
+// Clears everything on screen left over from the game before.
+function resetScreen() {
+  shownScore = state.score;
   animations = [];
   shake = null;
   hudEl.style.transform = '';
-  drag = null;
+  dropPiece();
+  turns = [null, null, null];
   trayBornAt = performance.now();
-  saveGame();
   el('gameover').hidden = true;
   el('confirm').hidden = true;
-  sound.play('deal');
-  requestRender();
 }
 
 el('play-again').addEventListener('click', startNewGame);
@@ -789,16 +919,68 @@ el('restart').addEventListener('click', () => {
     startNewGame();
   } else {
     // Drop any piece being dragged so it can't land behind the dialog.
-    if (drag) {
-      try { canvas.releasePointerCapture(drag.pointerId); } catch { /* ignore */ }
-      drag = null;
-    }
+    dropPiece();
     el('confirm').hidden = false;
     requestRender();
   }
 });
 el('confirm-yes').addEventListener('click', startNewGame);
 el('confirm-no').addEventListener('click', () => { el('confirm').hidden = true; });
+
+// ---------- modes ----------
+// Classic | Spin, under the score. Each mode has its own saved game, so
+// switching puts that game away and picks up the other mode's where it was.
+const modeButtons = [...document.querySelectorAll('#modes button')];
+function showMode() {
+  for (const b of modeButtons) b.setAttribute('aria-pressed', String(b.dataset.mode === modeOf(state)));
+}
+
+// Returns false if it didn't switch.
+function switchMode(mode) {
+  // A game that has just ended shows its score first (that card then covers
+  // the switch until a new game starts).
+  if (!isMode(mode) || mode === modeOf(state) || state.gameOver) return false;
+  saveGame();
+  state = loadGame(mode);
+  if (state.gameOver) {
+    // Its end was already shown when it finished: start that mode afresh.
+    state = newGame(Math.random, state.best, mode);
+    state.startBest = state.best;
+  }
+  storageSet(MODE_KEY, mode);
+  resetScreen();
+  saveGame();
+  showMode();
+  announceMode(mode);
+  sound.play('deal');
+  requestRender();
+  return true;
+}
+
+// The mode's name slams onto the board; Spin also says how to turn a piece.
+function announceMode(mode) {
+  const now = performance.now();
+  const midX = L.boardX + L.boardSize / 2;
+  const midY = L.boardY + L.boardSize / 2;
+  const spin = mode === 'spin';
+  animations.push({
+    type: 'text', text: spin ? 'SPIN!' : 'CLASSIC!', fill: spin ? '#00d2ff' : '#ffe100', slam: !reduceMotion,
+    x: midX, y: midY - L.cell * 0.5, start: now, duration: 1400, size: L.cell * 1.25, rot: -0.1,
+  });
+  if (spin) {
+    animations.push({
+      type: 'text', text: 'TAP A PIECE TO SPIN IT', x: midX, y: midY + L.cell * 1.2,
+      start: now + 250, duration: 2600, size: L.cell * 0.5, rot: 0,
+    });
+  }
+}
+
+for (const b of modeButtons) {
+  b.addEventListener('click', () => {
+    if (!switchMode(b.dataset.mode)) sound.play('tap');
+  });
+}
+showMode();
 
 // ---------- sound ----------
 // iOS only lets audio start when a finger lifts (or on a click or key press),
@@ -941,6 +1123,9 @@ window.blockPop = {
   get layout() { return L; },
   slotCenter: (i) => slotCenter(i),
   newGame: startNewGame,
+  get mode() { return modeOf(state); },
+  setMode: switchMode,
+  get press() { return press; },
   sounds: sound.played,
   get tapHint() { return tapHint; },
   isInstalled,
