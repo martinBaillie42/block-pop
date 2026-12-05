@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SIZE, SHAPES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
+  SIZE, SHAPES, MODES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
   dealTray, newGame, playMove, trayFits, isValidState, repairState,
-  ROTATE_CW, orientations, familyOf, pieceFits, rotatePiece, canRotate, modeOf,
+  ROTATE_CW, orientations, familyOf, pieceFits, rotatePiece, canRotate, modeOf, trayRoom,
 } from '../js/logic.js';
 
 // Small seeded RNG so tests are repeatable.
@@ -29,6 +29,7 @@ test('shapes are well formed', () => {
   for (const s of Object.values(SHAPES)) {
     assert.ok(s.cells.length >= 1 && s.cells.length <= 9, s.id);
     for (const [r, c] of s.cells) assert.ok(r < s.height && c < s.width, s.id);
+    for (const mode of Object.keys(MODES)) assert.ok(s.weights[mode] > 0, `${s.id} has no ${mode} weight`);
   }
   assert.equal(SHAPES.sq3.cells.length, 9);
   assert.equal(SHAPES.rect3x2.width, 3);
@@ -349,16 +350,93 @@ test('canPlaceAll can turn pieces when allowed', () => {
 test('Spin deals trays that fit when turned, even on crowded boards', () => {
   const r = rng(13);
   for (let i = 0; i < 200; i++) {
-    const tray = dealTray(createBoard(), r, true);
+    const tray = dealTray(createBoard(), r, 'spin');
     assert.ok(canPlaceAll(createBoard(), tray.map((t) => SHAPES[t.shape]), { rotate: true }));
     assert.ok(!tray.every((t) => familyOf(SHAPES[t.shape]) === familyOf(SHAPES[tray[0].shape])), 'three of the same piece');
   }
   const board = boardWithUprightSlot();
   for (let i = 0; i < 50; i++) {
-    const tray = dealTray(board, r, true);
+    const tray = dealTray(board, r, 'spin');
     for (const t of tray) assert.ok(pieceFits(board, SHAPES[t.shape], true), t.shape);
     assert.ok(canPlaceAll(board, tray.map((t) => SHAPES[t.shape]), { rotate: true }), tray.map((t) => t.shape).join());
   }
+});
+
+test('Spin deals bigger pieces than Classic', () => {
+  const blocksPerPiece = (mode) => {
+    const r = rng(17);
+    let blocks = 0;
+    for (let i = 0; i < 300; i++) {
+      for (const t of dealTray(createBoard(), r, mode)) blocks += SHAPES[t.shape].cells.length;
+    }
+    return blocks / 900;
+  };
+  const classic = blocksPerPiece('classic');
+  const spin = blocksPerPiece('spin');
+  assert.ok(spin > classic + 0.6, `Spin ${spin.toFixed(2)} vs Classic ${classic.toFixed(2)} blocks a piece`);
+});
+
+test('trayRoom counts the spots each piece fits, averaged over its ways round when turning', () => {
+  const b = createBoard();
+  assert.equal(trayRoom(b, [SHAPES.sq2]), 49); // 7 x 7 spots
+  assert.equal(trayRoom(b, [SHAPES.bar5h]), 32); // 4 x 8 spots
+  assert.equal(trayRoom(b, [SHAPES.bar5h], true), 32); // 32 lying down, 32 upright
+  assert.equal(trayRoom(b, [SHAPES.c5a, SHAPES.sq2], true), 36 + 49);
+  const slot = boardWithUprightSlot();
+  assert.equal(trayRoom(slot, [SHAPES.bar4h]), 0);
+  assert.equal(trayRoom(slot, [SHAPES.bar4h], true), 0.5); // no spot lying down, 1 upright
+});
+
+// A simple player: tries every piece in every spot (every way round in Spin)
+// and takes the move that clears the most lines and leaves the fewest ragged
+// edges. Returns how many moves the game lasted, up to `cap`.
+function playWell(seed, mode, cap) {
+  const ragged = (b) => {
+    let n = 0;
+    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+      const full = b[r * SIZE + c] !== 0;
+      // the board's edge counts as filled
+      if (full !== (c + 1 < SIZE ? b[r * SIZE + c + 1] !== 0 : true)) n++;
+      if (full !== (r + 1 < SIZE ? b[(r + 1) * SIZE + c] !== 0 : true)) n++;
+      if (c === 0 && !full) n++;
+      if (r === 0 && !full) n++;
+    }
+    return n;
+  };
+  const r = rng(seed);
+  const state = newGame(r, 0, mode);
+  let moves = 0;
+  while (!state.gameOver && moves < cap) {
+    let best = null;
+    state.tray.forEach((t, i) => {
+      if (!t) return;
+      const ways = canRotate(state) ? orientations(SHAPES[t.shape]) : [SHAPES[t.shape]];
+      ways.forEach((s, turns) => {
+        for (let row = 0; row <= SIZE - s.height; row++) for (let col = 0; col <= SIZE - s.width; col++) {
+          if (!canPlace(state.board, s, row, col)) continue;
+          const b = state.board.slice();
+          const { lines } = placeAndClear(b, s, row, col);
+          const value = lines * 20 - ragged(b) - b.filter(Boolean).length / 2;
+          if (!best || value > best.value) best = { value, i, turns, row, col };
+        }
+      });
+    });
+    for (let k = 0; k < best.turns; k++) rotatePiece(state, best.i);
+    assert.ok(playMove(state, best.i, best.row, best.col, r));
+    moves++;
+  }
+  return moves;
+}
+
+test('Spin games end for a player who turns pieces well, but last longer than Classic', () => {
+  // With Classic's deals, turning made Spin almost endless: most of this
+  // player's Spin games were still going at 1000 moves.
+  const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const spin = seeds.map((seed) => playWell(seed, 'spin', 1000));
+  const classic = seeds.map((seed) => playWell(seed, 'classic', 1000));
+  assert.ok(median(spin) < 400, `Spin game lengths ${spin}`);
+  assert.ok(median(spin) > median(classic), `Spin ${spin} vs Classic ${classic}`);
 });
 
 test('random Spin games play to completion and stay consistent', () => {
@@ -403,7 +481,7 @@ test('Spin dealing stays fast on crowded boards', () => {
     const b = createBoard().map(() => (r() < 0.5 ? 1 : 0));
     for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
     const t0 = performance.now();
-    dealTray(b, r, true);
+    dealTray(b, r, 'spin');
     worst = Math.max(worst, performance.now() - t0);
   }
   assert.ok(worst < 150, `slowest deal took ${worst.toFixed(1)}ms`);

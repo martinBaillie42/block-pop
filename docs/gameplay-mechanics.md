@@ -28,12 +28,14 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
 
 ## Modes
 - **Classic:** endless play for a high score. Pieces are placed exactly as dealt. This was the first mode built.
-- **Spin:** Classic, but pieces can be turned. The board, pieces, scoring and fair deals are the same.
+- **Spin:** Classic, but pieces can be turned. The board, the shapes and scoring are the same, but the deals are harder, because turning makes every piece easier to fit.
   - **Tap** a piece in the tray to turn it a quarter turn clockwise. Four taps bring it back round.
   - **Drag** a piece to place it, as in Classic. The piece lifts once the finger moves. A finger that wobbles a little (under 10px) and lifts still counts as a tap.
   - Turning never flips a piece over: an L never becomes a J, and an S never becomes a Z.
   - A piece that only fits once turned is shown half faded. One that can't fit any way round is faded, as in Classic.
   - The game ends when no piece in the tray fits any way round.
+  - **Bigger pieces:** Spin deals big corners, 5-long bars, 3×3 squares and rectangles far more often than Classic. L, J, T, S and Z shapes come up a little less often, 4-long bars are rare, and 2×2 squares and small corners almost never come up.
+  - **Harder sets:** every set of three can still all be placed (turning allowed), but Spin looks at up to four such sets and deals the one with the least room on the board.
 - **Switching:** a **Classic | Spin** switch sits under the score. Each mode keeps its own game in progress and its own best score, so switching puts the current game away and picks up the other mode's game where it was left. The game opens in the mode played last.
 - **Adventure:** set puzzles with goals, such as clearing gems or revealing a picture. **Deferred until after Classic** (see `docs/decisions.md`).
 
@@ -42,3 +44,4 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
   - keeping the board open, especially the middle
   - avoiding single-cell gaps
   - setting up multi-line clears
+- Spin is dealt harder than Classic so that turning helps without making the game endless. A good player should last a bit longer in Spin than in Classic, but not forever. The settings are in `js/logic.js` (see "Spin mode: harder deals" in `docs/decisions.md`).
