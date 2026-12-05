@@ -117,6 +117,10 @@ export function orientations(shape) {
 const FAMILY = Object.fromEntries(SHAPE_LIST.map((s) => [s.id, orientations(s).map((o) => o.id).sort()[0]]));
 export const familyOf = (shape) => FAMILY[shape.id] ?? shape.id;
 
+// Whether a quarter turn changes how a piece looks. Squares look the same
+// turned, so Spin doesn't turn them.
+export const turnable = (shape) => orientations(shape).length > 1;
+
 export function createBoard() {
   return new Array(SIZE * SIZE).fill(0);
 }
@@ -394,19 +398,32 @@ export function newGame(rng = Math.random, best = 0, mode = DEFAULT_MODE) {
 }
 
 // Whether each tray piece can still be placed: as it is in Classic, or turned
-// any way round in Spin. A piece that can't is shown faded.
+// any way round in Spin. The game ends when none can.
 export function trayFits(state) {
   const rotate = canRotate(state);
   return state.tray.map((item) => item !== null && pieceFits(state.board, SHAPES[item.shape], rotate));
 }
 
+// How each tray piece can be placed, for the tray to show: 'fits' as it is;
+// 'turn' (Spin only) not as it is, but once turned; 'stuck' not at all. Null
+// for an empty slot. Only a piece that fits as it is can be picked up.
+export function trayStatus(state) {
+  const rotate = canRotate(state);
+  return state.tray.map((item) => {
+    if (!item) return null;
+    const shape = SHAPES[item.shape];
+    if (fitsAnywhere(state.board, shape)) return 'fits';
+    return rotate && pieceFits(state.board, shape, true) ? 'turn' : 'stuck';
+  });
+}
+
 // Spin mode: turns the piece in tray slot `trayIndex` a quarter turn
 // clockwise (mutating `state`). Returns the turned shape, or null when the
-// piece can't be turned (Classic, an empty slot, or the game is over).
+// piece doesn't turn (Classic, an empty slot, a square, or the game is over).
 export function rotatePiece(state, trayIndex) {
   if (!canRotate(state) || state.gameOver) return null;
   const item = state.tray[trayIndex];
-  if (!item) return null;
+  if (!item || !turnable(SHAPES[item.shape])) return null;
   item.shape = ROTATE_CW[item.shape];
   return SHAPES[item.shape];
 }

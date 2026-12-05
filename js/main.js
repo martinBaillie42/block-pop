@@ -1,6 +1,6 @@
 // Block Pop — screen, input and animation. Game rules live in logic.js.
 import {
-  SIZE, SHAPES, DEFAULT_MODE, canPlace, fitsAnywhere, linesCompletedBy, newGame, playMove, trayFits,
+  SIZE, SHAPES, DEFAULT_MODE, canPlace, linesCompletedBy, newGame, playMove, trayStatus, turnable,
   isValidState, repairState, rotatePiece, canRotate, modeOf, isMode,
 } from './logic.js';
 import * as sound from './sound.js';
@@ -9,14 +9,19 @@ import * as sound from './sound.js';
 // Index 0 is unused (empty cell). Indexes 1–7 match COLOR_COUNT in logic.js.
 // Bold, flat primaries: red, blue, yellow, green, orange, purple, cyan.
 const COLORS = [null, '#ff1f2d', '#1f6bff', '#ffe100', '#00c43a', '#ff7a00', '#a426ff', '#00d2ff'];
-const SHADES = COLORS.map((c) => (c ? {
+// A block's bevel shades, worked out from its colour.
+const shadesOf = (c) => ({
   base: c,
   top: mix(c, '#ffffff', 0.5),
   left: mix(c, '#ffffff', 0.18),
   right: mix(c, '#000000', 0.16),
   bottom: mix(c, '#000000', 0.34),
   edge: mix(c, '#000000', 0.62),
-} : null));
+});
+const SHADES = COLORS.map((c) => (c ? shadesOf(c) : null));
+// Grey, for a tray piece that can't go on the board as it is. It comes after
+// the colours, so pieces are never dealt in it.
+const GREY = SHADES.push(shadesOf('#8e9399')) - 1;
 const PANEL = '#123a8c';
 const PANEL_EDGE = '#0a2260';
 const EMPTY_CELL = '#1f4fae';
@@ -106,6 +111,7 @@ let drag = null; // { index, x, y, lift, start, target: {row, col} | null }
 // piece) or a drag. { index, x, y, pointerId, pointerType }
 let press = null;
 let turns = [null, null, null]; // Spin mode: each tray slot's turn animation
+let nudges = [null, null, null]; // each tray slot's "no" shake
 let animations = [];
 let trayBornAt = performance.now();
 let gameOverTimer = 0;
@@ -307,13 +313,12 @@ function drawBoard(now) {
 }
 
 function drawTray(now) {
-  const fits = trayFits(state);
-  const turnable = canRotate(state);
+  const status = trayStatus(state);
   const born = reduceMotion ? 1 : Math.min(1, (now - trayBornAt) / 380);
   state.tray.forEach((item, i) => {
     if (!item || (drag && drag.index === i)) return;
     const shape = SHAPES[item.shape];
-    const { x, y } = slotCenter(i);
+    const { x: slotX, y } = slotCenter(i);
     let cs = trayCellFor(shape);
     let turn = 0;
     if (turns[i]) {
@@ -325,15 +330,43 @@ function drawTray(now) {
     const raw = Math.max(0, Math.min(1, born * 1.35 - i * 0.17));
     const appear = easeOutBack(raw);
     if (appear <= 0) return;
+    const wobble = nudgePose(i, cs, now);
+    const x = slotX + wobble.dx;
     const ox = x - (shape.width * cs) / 2;
     const oy = y - (shape.height * cs) / 2;
     // New pieces spin in, alternating direction.
     const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
-    // Faded: it can't go on the board. Half faded (Spin): only once turned.
-    const alpha = !fits[i] ? 0.3 : turnable && !fitsAnywhere(state.board, shape) ? 0.6 : 1;
-    drawShape(shape, item.color, ox, oy, cs, alpha, appear, spin + turn);
+    // Grey: it can't go on the board as it is. In Spin it gets its colour
+    // back once it's turned a way that fits.
+    const color = status[i] === 'fits' ? item.color : GREY;
+    drawShape(shape, color, ox, oy, cs, wobble.alpha, appear, spin + turn);
   });
 }
+
+// ---------- "no" shake ----------
+// A tray piece that can't be picked up (it doesn't fit as it is), or a square
+// tapped in Spin (it looks the same turned), shakes its head.
+const NUDGE_MS = 380;
+
+function nudge(index) {
+  nudges[index] = { start: performance.now() };
+  sound.play('nope');
+  requestRender();
+}
+
+function nudgePose(index, cs, now) {
+  const n = nudges[index];
+  const t = n ? Math.max(0, (now - n.start) / NUDGE_MS) : 1;
+  if (t >= 1) {
+    nudges[index] = null;
+    return { dx: 0, alpha: 1 };
+  }
+  // Reduce Motion: a quick dip in brightness instead of a shake.
+  if (reduceMotion) return { dx: 0, alpha: 1 - 0.6 * Math.sin(t * Math.PI) };
+  return { dx: cs * 0.3 * Math.sin(t * Math.PI * 6) * (1 - t), alpha: 1 };
+}
+
+const nudging = (now) => nudges.some((n) => n && now - n.start < NUDGE_MS);
 
 // ---------- turning pieces (Spin mode) ----------
 const TURN_MS = 220;
@@ -356,6 +389,11 @@ const turning = (now) => turns.some((t) => t && now - t.start < TURN_MS);
 function turnPiece(index, scale = 1) {
   const item = state.tray[index];
   if (!item) return;
+  // A square looks the same turned, so it doesn't turn: it shakes instead.
+  if (!turnable(SHAPES[item.shape])) {
+    nudge(index);
+    return;
+  }
   const now = performance.now();
   const before = SHAPES[item.shape];
   const pose = turns[index] ? turnPose(turns[index], before, now) : { angle: 0, cs: trayCellFor(before) };
@@ -509,6 +547,9 @@ function drawText(a, t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'miter';
+  // Square corners stay sharp, but very sharp ones (some fonts have them)
+  // don't grow long spikes.
+  ctx.miterLimit = 2.5;
   ctx.lineWidth = Math.max(4, size * 0.16);
   ctx.strokeStyle = '#000';
   ctx.strokeText(a.text, 0, 0);
@@ -612,7 +653,7 @@ function frame(now) {
     drag.vx *= 0.75;
   }
   draw(now);
-  const trayAnimating = now - trayBornAt < 700 || turning(now);
+  const trayAnimating = now - trayBornAt < 700 || turning(now) || nudging(now);
   if (animations.length || drag || shake || trayAnimating || shownScore !== state.score) requestRender();
 }
 
@@ -658,9 +699,15 @@ canvas.addEventListener('pointerdown', (e) => {
   const index = trayIndexAt(x, y);
   if (index < 0 || !state.tray[index]) return;
   e.preventDefault();
-  try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   const finger = { index, x, y, pointerId: e.pointerId, pointerType: e.pointerType };
-  if (canRotate(state)) {
+  const spin = canRotate(state);
+  // Classic: a piece that doesn't fit stays put and shakes its head.
+  if (!spin && trayStatus(state)[index] !== 'fits') {
+    nudge(index);
+    return;
+  }
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  if (spin) {
     // Spin: a tap turns the piece, so it only lifts once the finger moves.
     press = finger;
     requestRender();
@@ -684,10 +731,15 @@ canvas.addEventListener('pointermove', (e) => {
     e.preventDefault();
     const { x, y } = pointerPos(e);
     if (Math.hypot(x - press.x, y - press.y) < TAP_SLOP) return;
-    // Moved too far for a tap: pick the piece up.
+    // Moved too far for a tap: pick the piece up, if it fits as it is.
     const finger = { ...press, x, y };
     press = null;
-    startDrag(finger);
+    if (trayStatus(state)[finger.index] === 'fits') {
+      startDrag(finger);
+    } else {
+      try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      nudge(finger.index);
+    }
     return;
   }
   if (!drag || e.pointerId !== drag.pointerId) return;
@@ -867,9 +919,11 @@ function commitMove(index, row, col) {
   }
 
   turns[index] = null;
+  nudges[index] = null;
   if (move.dealt) {
     trayBornAt = now;
     turns = [null, null, null];
+    nudges = [null, null, null];
   }
   saveGame();
 
@@ -916,6 +970,7 @@ function resetScreen() {
   hudEl.style.transform = '';
   dropPiece();
   turns = [null, null, null];
+  nudges = [null, null, null];
   trayBornAt = performance.now();
   el('gameover').hidden = true;
   el('confirm').hidden = true;
@@ -1134,6 +1189,7 @@ window.blockPop = {
   get mode() { return modeOf(state); },
   setMode: switchMode,
   get press() { return press; },
+  get status() { return trayStatus(state); },
   sounds: sound.played,
   get tapHint() { return tapHint; },
   isInstalled,
