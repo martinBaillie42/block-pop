@@ -336,43 +336,11 @@ function drawTray(now) {
     const oy = y - (shape.height * cs) / 2;
     // New pieces spin in, alternating direction.
     const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
-    // Grey: it can't go on the board as it is. In Spin, a turn arrow on top
-    // says it would fit turned.
-    const fits = status[i] === 'fits';
-    drawShape(shape, fits ? item.color : GREY, ox, oy, cs, wobble.alpha, appear, spin + turn);
-    if (status[i] === 'turn') drawTurnArrow(x, y, L.trayCell, appear, wobble.alpha);
+    // Grey: it can't go on the board as it is. In Spin it gets its colour
+    // back once it's turned a way that fits.
+    const color = status[i] === 'fits' ? item.color : GREY;
+    drawShape(shape, color, ox, oy, cs, wobble.alpha, appear, spin + turn);
   });
-}
-
-// A white turn arrow with a thick black outline, like the words that pop up.
-// It goes over a Spin piece that doesn't fit as it is but would once turned.
-function drawTurnArrow(x, y, cs, scale, alpha = 1) {
-  const r = cs * 0.56 * scale; // to the middle of the arrow's band
-  if (r < 2 || alpha <= 0) return;
-  const band = r * 0.42;
-  const head = band * 0.6; // how far the arrowhead sticks out each side
-  const a0 = Math.PI * 0.85; // from the lower left, clockwise over the top...
-  const a1 = Math.PI * 2.05; // ...to the right
-  const tip = a1 + (band * 1.7) / r;
-  const at = (a, d) => [Math.cos(a) * d, Math.sin(a) * d];
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, alpha);
-  ctx.translate(x, y);
-  ctx.beginPath();
-  ctx.arc(0, 0, r + band / 2, a0, a1);
-  ctx.lineTo(...at(a1, r + band / 2 + head));
-  ctx.lineTo(...at(tip, r));
-  ctx.lineTo(...at(a1, r - band / 2 - head));
-  ctx.lineTo(...at(a1, r - band / 2));
-  ctx.arc(0, 0, r - band / 2, a1, a0, true);
-  ctx.closePath();
-  ctx.lineJoin = 'miter';
-  ctx.lineWidth = Math.max(4, r * 0.36);
-  ctx.strokeStyle = '#000';
-  ctx.stroke();
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.restore();
 }
 
 // ---------- "no" shake ----------
@@ -399,24 +367,6 @@ function nudgePose(index, cs, now) {
 }
 
 const nudging = (now) => nudges.some((n) => n && now - n.start < NUDGE_MS);
-
-// The piece can't be picked up: it shakes, and a word over it says why.
-function refuse(index, text) {
-  nudge(index);
-  const { x, y } = slotCenter(index);
-  const size = Math.round(L.cell * 0.5);
-  ctx.save();
-  ctx.font = `italic 900 ${size}px ${FONT}`;
-  const half = ctx.measureText(text).width / 2 + size * 0.3;
-  ctx.restore();
-  // One at a time: a new one replaces any still showing.
-  animations = animations.filter((a) => !a.refusal);
-  animations.push({
-    type: 'text', text, refusal: true, size, rot: 0,
-    x: Math.max(half, Math.min(L.w - half, x)), y: y - L.trayH * 0.2,
-    start: performance.now(), duration: 1000,
-  });
-}
 
 // ---------- turning pieces (Spin mode) ----------
 const TURN_MS = 220;
@@ -751,9 +701,9 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const finger = { index, x, y, pointerId: e.pointerId, pointerType: e.pointerType };
   const spin = canRotate(state);
-  // Classic: a piece that doesn't fit stays put and says so.
+  // Classic: a piece that doesn't fit stays put and shakes its head.
   if (!spin && trayStatus(state)[index] !== 'fits') {
-    refuse(index, 'NO ROOM!');
+    nudge(index);
     return;
   }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -784,12 +734,11 @@ canvas.addEventListener('pointermove', (e) => {
     // Moved too far for a tap: pick the piece up, if it fits as it is.
     const finger = { ...press, x, y };
     press = null;
-    const status = trayStatus(state)[finger.index];
-    if (status === 'fits') {
+    if (trayStatus(state)[finger.index] === 'fits') {
       startDrag(finger);
     } else {
       try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-      refuse(finger.index, status === 'turn' ? 'TAP TO SPIN' : 'NO ROOM!');
+      nudge(finger.index);
     }
     return;
   }

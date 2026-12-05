@@ -249,7 +249,8 @@ async function main() {
       s.tray = [{ shape: 'c3a', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
       s.gameOver = false;
     });
-    // A piece that doesn't fit (shown grey) stays put when touched, and says so.
+    // A piece that doesn't fit (shown grey) stays put when touched and shakes
+    // its head, with a sound.
     assert.deepEqual(await page.evaluate(() => window.blockPop.status), ['fits', 'stuck', 'stuck'], 'the tray knows which pieces fit');
     await page.evaluate(() => { window.blockPop.sounds.length = 0; });
     await touchDrag(1, 0, 0);
@@ -563,8 +564,8 @@ async function main() {
     assert.equal((await trayShapes())[2], 'sq2', 'a square does not turn');
     assert.deepEqual(await p4.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'a tapped square says no');
 
-    // A piece that doesn't fit as it is shows grey (with a turn arrow if it
-    // fits turned) and can't be picked up, but a tap still turns it.
+    // A piece that doesn't fit as it is shows grey and can't be picked up,
+    // even one that would fit turned, but a tap still turns it.
     await p4.waitForTimeout(900); // let the screen shake settle
     await p4.evaluate(() => {
       const s = window.blockPop.state;

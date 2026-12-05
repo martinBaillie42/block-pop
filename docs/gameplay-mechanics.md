@@ -10,7 +10,7 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
 - The player gets a tray of **three** block shapes at a time.
 - All three must be placed before a new set of three is dealt.
 - **No rotation in Classic.** Pieces are placed exactly as shown. In **Spin**, a tap turns a piece (see **Modes**).
-- A piece in the tray that can't go anywhere on the board turns **grey** and can't be picked up. Touching it makes it shake, with a soft "uh-uh", and "NO ROOM!" pops up.
+- A piece in the tray that can't go anywhere on the board the way it faces turns **grey** and can't be picked up. Trying to pick it up just makes it shake, with a soft "uh-uh".
 - The set of shapes includes 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, straight bars of 4 and 5 (no single blocks or shorter bars), small and large corners, L-shapes, T-shapes and S/Z-shapes.
 
 ## Clearing lines
@@ -33,7 +33,7 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
   - **Tap** a piece in the tray to turn it a quarter turn clockwise. Four taps bring it back round. The 2×2 and 3×3 squares look the same turned, so they don't turn: a tap makes them shake instead.
   - **Drag** a piece to place it, as in Classic. The piece lifts once the finger moves. A finger that wobbles a little (under 10px) and lifts still counts as a tap.
   - Turning never flips a piece over: an L never becomes a J, and an S never becomes a Z.
-  - A piece that only fits once turned is grey with a white turn arrow on it. It can't be picked up until it's turned: trying to drag it makes it shake and "TAP TO SPIN" pops up. One that can't fit any way round is plain grey and says "NO ROOM!", as in Classic. Grey pieces can still be tapped to turn them.
+  - A piece that doesn't fit the way it faces is grey, as in Classic, even if it would fit turned. Trying to drag a grey piece just makes it shake, but a tap still turns it. It gets its colour back once it's turned a way that fits.
   - The game ends when no piece in the tray fits any way round.
   - **Bigger pieces:** Spin deals big corners, 5-long bars, 3×3 squares and rectangles far more often than Classic. L, J, T, S and Z shapes come up a little less often, 4-long bars are rare, and 2×2 squares and small corners almost never come up.
   - **Harder sets:** every set of three can still all be placed (turning allowed), but Spin looks at up to four such sets and deals the one with the least room on the board.
