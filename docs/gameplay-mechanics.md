@@ -10,7 +10,7 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
 - The player gets a tray of **three** block shapes at a time.
 - All three must be placed before a new set of three is dealt.
 - **No rotation in Classic.** Pieces are placed exactly as shown. In **Spin**, a tap turns a piece (see **Modes**).
-- A piece in the tray that can't go anywhere on the board the way it faces is drawn **hollow**: an outline in its own colour, dark in the middle. It can't be picked up: trying just makes it shake, with a soft "uh-uh". It fills in again as soon as it fits, for example when a clear makes room.
+- A piece in the tray that can't go anywhere on the board the way it faces is drawn **hollow**: a flat outline in its own colour, with the background showing through the middle. It can't be picked up: trying just makes it shake, with a soft "uh-uh". It fills in again as soon as it fits, for example when a clear makes room.
 - The set of shapes includes 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, straight bars of 4 and 5 (no single blocks or shorter bars), small and large corners, L-shapes, T-shapes and S/Z-shapes.
 
 ## Clearing lines

@@ -182,36 +182,53 @@ function slotCenter(i) {
 // A square block with a thin dark outline and a four-sided bevel:
 // a pale top edge, a slightly light left edge, a slightly dark right edge
 // and a darker bottom edge, around a flat face in the block's own colour.
-// `hollow` (0 to 1) opens up the face: at 1 the block is a wider bevelled
-// frame around a dark middle, the colour of the board's panel.
+// `hollow` (0 to 1) opens a hole in the middle, which shows whatever is
+// behind (in the tray, the page's blue), and fades the bevel out. At 1 the
+// block is a flat frame in its own colour, a fifth of the block wide, with a
+// thin dark line on both sides.
 function bevelSquare(bx, by, bs, shade, hollow = 0) {
   const ow = Math.max(1, bs * 0.03);
-  ctx.fillStyle = shade.edge;
-  ctx.fillRect(bx, by, bs, bs);
   const x0 = bx + ow;
   const y0 = by + ow;
   const x1 = bx + bs - ow;
   const y1 = by + bs - ow;
-  const b = (bs - ow * 2) * (0.11 + 0.09 * hollow);
-  const side = (color, pts) => {
+  const inner = x1 - x0;
+  const hole = inner * 0.6 * hollow;
+  const rim = Math.min(ow, hole / 4); // the dark line round the hole
+  // Fills a square centred on the block, leaving out the hole and `edge` around it.
+  const square = (color, x, y, size, edge) => {
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-    ctx.closePath();
-    ctx.fill();
+    ctx.rect(x, y, size, size);
+    if (hole > 0) {
+      const h = hole + edge * 2;
+      ctx.rect(bx + (bs - h) / 2, by + (bs - h) / 2, h, h);
+    }
+    ctx.fill('evenodd');
   };
-  side(shade.top, [x0, y0, x1, y0, x1 - b, y0 + b, x0 + b, y0 + b]);
-  side(shade.bottom, [x0, y1, x1, y1, x1 - b, y1 - b, x0 + b, y1 - b]);
-  side(shade.left, [x0, y0, x0 + b, y0 + b, x0 + b, y1 - b, x0, y1]);
-  side(shade.right, [x1, y0, x1, y1, x1 - b, y1 - b, x1 - b, y0 + b]);
-  const face = x1 - x0 - b * 2;
-  ctx.fillStyle = shade.base;
-  ctx.fillRect(x0 + b, y0 + b, face, face);
+  square(shade.edge, bx, by, bs, 0);
+  if (hollow < 1) {
+    const b = inner * 0.11;
+    const side = (color, pts) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.closePath();
+      ctx.fill();
+    };
+    side(shade.top, [x0, y0, x1, y0, x1 - b, y0 + b, x0 + b, y0 + b]);
+    side(shade.bottom, [x0, y1, x1, y1, x1 - b, y1 - b, x0 + b, y1 - b]);
+    side(shade.left, [x0, y0, x0 + b, y0 + b, x0 + b, y1 - b, x0, y1]);
+    side(shade.right, [x1, y0, x1, y1, x1 - b, y1 - b, x1 - b, y0 + b]);
+    square(shade.base, x0 + b, y0 + b, inner - b * 2, rim);
+  }
   if (hollow > 0) {
-    const hole = face * hollow;
-    ctx.fillStyle = PANEL;
-    ctx.fillRect(x0 + b + (face - hole) / 2, y0 + b + (face - hole) / 2, hole, hole);
+    // The flat frame, drawn over the bevel more strongly the more hollow it is.
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * hollow;
+    square(shade.base, x0, y0, inner, rim);
+    ctx.globalAlpha = alpha;
   }
 }
 
