@@ -34,11 +34,17 @@ function mix(a, b, t) {
 // Each mode keeps its own saved game and best score, so switching mode never
 // loses a game. Classic uses the keys from before there were modes, so games
 // and best scores saved then carry on.
+// Spin's keys moved to v2 when Spin's deals got harder (2026-12-05): scores
+// from the easier deals aren't comparable, so Spin starts afresh.
 const STORE = {
   classic: { game: 'blockpop.game.v1', best: 'blockpop.best' },
-  spin: { game: 'blockpop.spin.game.v1', best: 'blockpop.spin.best' },
+  spin: { game: 'blockpop.spin.game.v2', best: 'blockpop.spin.best.v2' },
 };
 const MODE_KEY = 'blockpop.mode'; // the mode played last
+try {
+  localStorage.removeItem('blockpop.spin.game.v1');
+  localStorage.removeItem('blockpop.spin.best');
+} catch { /* storage unavailable: nothing to tidy */ }
 
 function storageGet(key) {
   try { return localStorage.getItem(key); } catch { return null; }

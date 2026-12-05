@@ -510,7 +510,7 @@ async function main() {
     await p4.waitForTimeout(80);
     await p4.screenshot({ path: path.join(SHOTS, '12-spin-turning.png') });
     assert.deepEqual(await trayShapes(), ['bar4v', 'l4a', 'sq2'], 'the bar stands up');
-    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.spin.game.v1'))).tray[0].shape, 'bar4v', 'turns are saved');
+    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.spin.game.v2'))).tray[0].shape, 'bar4v', 'turns are saved');
 
     // A drag places the turned piece, as in Classic: it fills column 0. The
     // piece only lifts once the finger moves, so hold still a moment before
@@ -560,7 +560,7 @@ async function main() {
     assert.equal(await p4.evaluate(() => window.blockPop.mode), 'spin', 'opens in the mode played last');
     assert.equal(await switchShows(), 'classic:false spin:true', 'and the switch shows it');
     assert.equal((await state4()).score, 24, 'Spin game restored');
-    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.spin.best')), '24', 'Spin best score saved');
+    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.spin.best.v2')), '24', 'Spin best score saved');
     assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.best')), '123456', 'Classic best score kept apart');
 
     // A game that has just ended shows its score before the mode can change.

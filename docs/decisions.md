@@ -100,7 +100,7 @@
 ## Saving
 - **Date:** 2026-11-28
 - **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. A finished game stays saved until a new one starts, so the final score still shows if the app is closed right after the last move. A loaded game is checked first: an empty tray is refilled and game over is worked out again. The restart button asks before throwing away a game with points.
-- **Update (2026-12-04, Spin mode):** each mode saves its own game and best score. Classic keeps the original keys (`blockpop.game.v1` and `blockpop.best`), so games and best scores from before there were modes carry on; a saved game with no mode is a Classic game. Spin uses `blockpop.spin.game.v1` and `blockpop.spin.best`, and `blockpop.mode` remembers the mode played last. Switching to a mode whose last game had ended starts a new game there, because that game's end was already shown.
+- **Update (2026-12-04, Spin mode):** each mode saves its own game and best score. Classic keeps the original keys (`blockpop.game.v1` and `blockpop.best`), so games and best scores from before there were modes carry on; a saved game with no mode is a Classic game. Spin uses `blockpop.spin.game.v2` and `blockpop.spin.best.v2` (v1 keys until Spin's scores were reset on 2026-12-05), and `blockpop.mode` remembers the mode played last. Switching to a mode whose last game had ended starts a new game there, because that game's end was already shown.
 
 ## Offline and updates
 - **Date:** 2026-11-28
@@ -163,6 +163,7 @@
 
 - **Tuning:** the `spin` weights on each shape and `hardestOf` in `MODES`, at the top of `js/logic.js`. A bigger `hardestOf` makes Spin harder. With the same weights, finding 3 sets instead of 4 made Spin games about a third longer.
 - **Still deferred:** a difficulty ramp (harder deals as the score rises; see **Piece dealing**).
+- **Spin scores reset:** Martin asked for the Spin best score to be reset, since it was set with the easier deals. Spin now saves under new keys (`blockpop.spin.game.v2` and `blockpop.spin.best.v2`) and the old ones are deleted, so the Spin game in progress starts afresh too (its score came from the easier deals as well). Classic's game and best score are untouched.
 
 ## Testing
 - **Date:** 2026-11-28
