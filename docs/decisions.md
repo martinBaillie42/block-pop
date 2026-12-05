@@ -150,7 +150,7 @@
   - Small pieces fit almost anywhere once they can turn, and turning helps most with big, awkward pieces. Dealing more big pieces makes Spin harder and keeps turning worth doing.
   - Bigger pieces alone weren't enough. On a crowded board the fair-deal check kept handing out whichever small pieces fit, so some games still ran very long. Dealing the set with the least room out of a few fair ones stops that, and still never deals a set that can't be placed.
   - Room is averaged over each piece's ways round. Adding up every way round instead made pieces that turn look roomy, and Spin almost stopped dealing L, J and T shapes and corners, which are the pieces turning is for.
-  - Aim: a player who turns well should still last a bit longer in Spin than in Classic, since turning is meant to help, but not forever. Computer players now last about 1.1 to 1.5 times as many moves in Spin as in Classic (1.3 on average). A child probably gains less from turning than a computer that tries every piece every way round in every spot, which is why the aim is a bit above Classic rather than equal to it.
+  - Aim: a player who turns well should still last a bit longer in Spin than in Classic, since turning is meant to help, but not forever. Computer players now last about 1.1 to 1.5 times as many moves in Spin as in Classic (1.3 on average). A child probably gains less from turning than a computer that tries every piece every way round in every spot, which is why the aim is a bit above Classic rather than equal to it. (Revised 2026-12-05: Spin is played by an adult, not a child. See **Spin mode: who plays it**.)
   - Classic is left alone: only Spin was too easy.
   - **Rejected:** a limit on turns (it would break "keep tapping until it looks right"), and dropping the fair-deal check in Spin (simulated: almost no effect, because turned pieces nearly always fit).
   - **Simulations** (moves until game over, 100 games each unless noted):
@@ -164,6 +164,11 @@
 - **Tuning:** the `spin` weights on each shape and `hardestOf` in `MODES`, at the top of `js/logic.js`. A bigger `hardestOf` makes Spin harder. With the same weights, finding 3 sets instead of 4 made Spin games about a third longer.
 - **Still deferred:** a difficulty ramp (harder deals as the score rises; see **Piece dealing**).
 - **Spin scores reset:** Martin asked for the Spin best score to be reset, since it was set with the easier deals. Spin now saves under new keys (`blockpop.spin.game.v2` and `blockpop.spin.best.v2`) and the old ones are deleted, so the Spin game in progress starts afresh too (its score came from the easier deals as well). Classic's game and best score are untouched.
+
+## Spin mode: who plays it
+- **Date:** 2026-12-05
+- **Decision:** Spin is for Martin's wife, an adult. Classic is still for his daughter. Spin's difficulty is tuned for an adult; Classic's stays tuned for a child.
+- **Why:** Martin said Spin is for his wife to play. The aim in **Spin mode: harder deals** (a player who turns well should last only a bit longer in Spin than in Classic) assumed a child plays Spin. An adult is likely to think further ahead, for example about which order to place the three pieces in, so Spin can be harder than that aim.
 
 ## Testing
 - **Date:** 2026-11-28
