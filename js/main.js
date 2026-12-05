@@ -19,9 +19,6 @@ const shadesOf = (c) => ({
   edge: mix(c, '#000000', 0.62),
 });
 const SHADES = COLORS.map((c) => (c ? shadesOf(c) : null));
-// Grey, for a tray piece that can't go on the board as it is. It comes after
-// the colours, so pieces are never dealt in it.
-const GREY = SHADES.push(shadesOf('#8e9399')) - 1;
 const PANEL = '#123a8c';
 const PANEL_EDGE = '#0a2260';
 const EMPTY_CELL = '#1f4fae';
@@ -112,6 +109,7 @@ let drag = null; // { index, x, y, lift, start, target: {row, col} | null }
 let press = null;
 let turns = [null, null, null]; // Spin mode: each tray slot's turn animation
 let nudges = [null, null, null]; // each tray slot's "no" shake
+let fills = [null, null, null]; // each tray slot's piece, and whether it's filling in or hollowing out
 let animations = [];
 let trayBornAt = performance.now();
 let gameOverTimer = 0;
@@ -184,7 +182,9 @@ function slotCenter(i) {
 // A square block with a thin dark outline and a four-sided bevel:
 // a pale top edge, a slightly light left edge, a slightly dark right edge
 // and a darker bottom edge, around a flat face in the block's own colour.
-function bevelSquare(bx, by, bs, shade) {
+// `hollow` (0 to 1) opens up the face: at 1 the block is a wider bevelled
+// frame around a dark middle, the colour of the board's panel.
+function bevelSquare(bx, by, bs, shade, hollow = 0) {
   const ow = Math.max(1, bs * 0.03);
   ctx.fillStyle = shade.edge;
   ctx.fillRect(bx, by, bs, bs);
@@ -192,7 +192,7 @@ function bevelSquare(bx, by, bs, shade) {
   const y0 = by + ow;
   const x1 = bx + bs - ow;
   const y1 = by + bs - ow;
-  const b = (bs - ow * 2) * 0.11;
+  const b = (bs - ow * 2) * (0.11 + 0.09 * hollow);
   const side = (color, pts) => {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -205,11 +205,17 @@ function bevelSquare(bx, by, bs, shade) {
   side(shade.bottom, [x0, y1, x1, y1, x1 - b, y1 - b, x0 + b, y1 - b]);
   side(shade.left, [x0, y0, x0 + b, y0 + b, x0 + b, y1 - b, x0, y1]);
   side(shade.right, [x1, y0, x1, y1, x1 - b, y1 - b, x1 - b, y0 + b]);
+  const face = x1 - x0 - b * 2;
   ctx.fillStyle = shade.base;
-  ctx.fillRect(x0 + b, y0 + b, x1 - x0 - b * 2, y1 - y0 - b * 2);
+  ctx.fillRect(x0 + b, y0 + b, face, face);
+  if (hollow > 0) {
+    const hole = face * hollow;
+    ctx.fillStyle = PANEL;
+    ctx.fillRect(x0 + b + (face - hole) / 2, y0 + b + (face - hole) / 2, hole, hole);
+  }
 }
 
-function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0) {
+function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0, hollow = 0) {
   const shade = SHADES[color];
   if (!shade || scale <= 0 || alpha <= 0) return;
   const s = size * scale;
@@ -220,16 +226,16 @@ function drawBlock(x, y, size, color, alpha = 1, scale = 1, rot = 0) {
     ctx.save();
     ctx.translate(x + size / 2, y + size / 2);
     ctx.rotate(rot);
-    bevelSquare(-bs / 2, -bs / 2, bs, shade);
+    bevelSquare(-bs / 2, -bs / 2, bs, shade, hollow);
     ctx.restore();
   } else {
-    bevelSquare(x + (size - s) / 2 + pad, y + (size - s) / 2 + pad, bs, shade);
+    bevelSquare(x + (size - s) / 2 + pad, y + (size - s) / 2 + pad, bs, shade, hollow);
   }
   ctx.globalAlpha = 1;
 }
 
 // Draws a whole piece, optionally tilted around its centre.
-function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0) {
+function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0, hollow = 0) {
   if (rot) {
     const cx = x + (shape.width * cellSize) / 2;
     const cy = y + (shape.height * cellSize) / 2;
@@ -238,7 +244,7 @@ function drawShape(shape, color, x, y, cellSize, alpha = 1, scale = 1, rot = 0) 
     ctx.rotate(rot);
     ctx.translate(-cx, -cy);
   }
-  for (const [r, c] of shape.cells) drawBlock(x + c * cellSize, y + r * cellSize, cellSize, color, alpha, scale);
+  for (const [r, c] of shape.cells) drawBlock(x + c * cellSize, y + r * cellSize, cellSize, color, alpha, scale, 0, hollow);
   if (rot) ctx.restore();
 }
 
@@ -336,12 +342,37 @@ function drawTray(now) {
     const oy = y - (shape.height * cs) / 2;
     // New pieces spin in, alternating direction.
     const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
-    // Grey: it can't go on the board as it is. In Spin it gets its colour
-    // back once it's turned a way that fits.
-    const color = status[i] === 'fits' ? item.color : GREY;
-    drawShape(shape, color, ox, oy, cs, wobble.alpha, appear, spin + turn);
+    // Hollow: it can't go on the board as it is. It fills in once it can.
+    const hollow = hollowness(i, item, status[i] !== 'fits', now);
+    drawShape(shape, item.color, ox, oy, cs, wobble.alpha, appear, spin + turn, hollow);
   });
 }
+
+// ---------- hollow pieces ----------
+// A tray piece that can't go on the board as it is is drawn hollow. When that
+// changes (a clear makes room, a move fills its last spot, or in Spin a turn
+// makes it fit) it quickly fills in or hollows out.
+const FILL_MS = 240;
+
+// How hollow to draw tray piece `item` in slot `index`: 0 solid, 1 hollow.
+function hollowness(index, item, stuck, now) {
+  const want = stuck ? 1 : 0;
+  const f = fills[index];
+  if (!f || f.item !== item) {
+    // A new piece starts out as it should be: there's no change to show.
+    fills[index] = { item, from: want, to: want, start: 0 };
+    return want;
+  }
+  if (f.to !== want) fills[index] = { item, from: fillLevel(f, now), to: want, start: now };
+  return fillLevel(fills[index], now);
+}
+
+function fillLevel(f, now) {
+  const t = reduceMotion ? 1 : Math.min(1, (now - f.start) / FILL_MS);
+  return f.from + (f.to - f.from) * easeOutCubic(t);
+}
+
+const filling = (now) => fills.some((f) => f && now - f.start < FILL_MS);
 
 // ---------- "no" shake ----------
 // A tray piece that can't be picked up (it doesn't fit as it is), or a square
@@ -653,7 +684,7 @@ function frame(now) {
     drag.vx *= 0.75;
   }
   draw(now);
-  const trayAnimating = now - trayBornAt < 700 || turning(now) || nudging(now);
+  const trayAnimating = now - trayBornAt < 700 || turning(now) || nudging(now) || filling(now);
   if (animations.length || drag || shake || trayAnimating || shownScore !== state.score) requestRender();
 }
 
@@ -924,6 +955,7 @@ function commitMove(index, row, col) {
     trayBornAt = now;
     turns = [null, null, null];
     nudges = [null, null, null];
+    fills = [null, null, null];
   }
   saveGame();
 
@@ -971,6 +1003,7 @@ function resetScreen() {
   dropPiece();
   turns = [null, null, null];
   nudges = [null, null, null];
+  fills = [null, null, null];
   trayBornAt = performance.now();
   el('gameover').hidden = true;
   el('confirm').hidden = true;
@@ -1185,6 +1218,7 @@ window.blockPop = {
   get state() { return state; },
   get layout() { return L; },
   slotCenter: (i) => slotCenter(i),
+  trayCell: (i) => trayCellFor(SHAPES[state.tray[i].shape]),
   newGame: startNewGame,
   get mode() { return modeOf(state); },
   setMode: switchMode,

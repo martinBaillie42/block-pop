@@ -53,6 +53,24 @@ async function main() {
       assert.equal(await p.evaluate(() => window.blockPop.tapHint), false, 'tap message gone after a tap');
     }
 
+    // The colour drawn at the middle of block `b` of tray piece `i`, as
+    // [r, g, b]. A piece that can't go on the board as it is is drawn hollow:
+    // its middle is the dark blue of the board's panel.
+    const HOLLOW = [18, 58, 140];
+    const blockMiddle = (p, i, b) => p.evaluate(async ([i, b]) => {
+      const { SHAPES } = await import('./js/logic.js');
+      const bp = window.blockPop;
+      const shape = SHAPES[bp.state.tray[i].shape];
+      const cs = bp.trayCell(i);
+      const c = bp.slotCenter(i);
+      const [row, col] = shape.cells[b];
+      const x = c.x + (col + 0.5 - shape.width / 2) * cs;
+      const y = c.y + (row + 0.5 - shape.height / 2) * cs;
+      const canvas = document.getElementById('game');
+      const k = canvas.width / canvas.getBoundingClientRect().width;
+      return [...canvas.getContext('2d').getImageData(Math.floor(x * k), Math.floor(y * k), 1, 1).data.slice(0, 3)];
+    }, [i, b]);
+
     await page.goto(URL);
     await page.waitForFunction(() => window.blockPop && window.blockPop.layout);
     await page.waitForTimeout(700);
@@ -249,14 +267,17 @@ async function main() {
       s.tray = [{ shape: 'c3a', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
       s.gameOver = false;
     });
-    // A piece that doesn't fit (shown grey) stays put when touched and shakes
-    // its head, with a sound.
+    // A piece that doesn't fit is drawn hollow. It stays put when touched and
+    // shakes its head, with a sound.
     assert.deepEqual(await page.evaluate(() => window.blockPop.status), ['fits', 'stuck', 'stuck'], 'the tray knows which pieces fit');
     await page.evaluate(() => { window.blockPop.sounds.length = 0; });
     await touchDrag(1, 0, 0);
     assert.deepEqual(await page.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'a piece that does not fit is not picked up');
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(500); // let the shake finish
     await page.screenshot({ path: path.join(SHOTS, '5a-no-room.png') });
+    assert.deepEqual(await blockMiddle(page, 0, 0), [255, 31, 45], 'a piece that fits is solid, in its own colour');
+    assert.deepEqual(await blockMiddle(page, 1, 4), HOLLOW, 'a piece that does not fit is hollow');
+    assert.deepEqual(await blockMiddle(page, 2, 4), HOLLOW, 'and so is the other one');
     await touchDrag(0, 0, 0);
     // Reload straight away, before the game-over card has appeared: it must
     // still show on the next launch rather than silently starting a new game.
@@ -564,8 +585,9 @@ async function main() {
     assert.equal((await trayShapes())[2], 'sq2', 'a square does not turn');
     assert.deepEqual(await p4.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'a tapped square says no');
 
-    // A piece that doesn't fit as it is shows grey and can't be picked up,
-    // even one that would fit turned, but a tap still turns it.
+    // A piece that doesn't fit as it is is drawn hollow and can't be picked
+    // up, even one that would fit turned. A tap still turns it, and it fills
+    // in once it fits.
     await p4.waitForTimeout(900); // let the screen shake settle
     await p4.evaluate(() => {
       const s = window.blockPop.state;
@@ -588,9 +610,14 @@ async function main() {
     assert.deepEqual(await trayShapes(), ['bar4h', 'l4a', 'sq2'], 'a piece that only fits turned is not picked up');
     assert.deepEqual(await p4.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'it says no instead');
     assert.equal(await p4.evaluate(() => window.blockPop.press), null, 'and the finger lets go of it');
+    await p4.waitForTimeout(400); // let the shake finish
+    assert.deepEqual(await blockMiddle(p4, 0, 0), HOLLOW, 'a piece that only fits turned is hollow');
     await touchTap(bar);
     assert.deepEqual(await trayShapes(), ['bar4v', 'l4a', 'sq2'], 'a tap still turns it');
     assert.deepEqual(await p4.evaluate(() => window.blockPop.status), ['fits', 'stuck', 'stuck'], 'standing up, it fits');
+    await p4.waitForTimeout(300); // let it finish turning and filling in
+    assert.deepEqual(await blockMiddle(p4, 0, 0), [0, 196, 58], 'and it fills in');
+    assert.deepEqual(await blockMiddle(p4, 1, 0), HOLLOW, 'the others stay hollow');
 
     // Back to Classic: its game is just as it was left, and a tap there
     // doesn't turn anything.
