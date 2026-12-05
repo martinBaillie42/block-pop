@@ -79,6 +79,15 @@ export const SOUNDS = {
     tone(a, { t, type: 'triangle', f0: 480, f1: 240, dur: 0.15, vol: 0.4 });
   },
 
+  // A piece that won't go: one that doesn't fit picked up, or a square
+  // tapped in Spin. A soft, low "uh-uh", friendly rather than a buzzer.
+  nope(a, t) {
+    for (const [dt, f] of [[0, 247], [0.12, 196]]) {
+      tone(a, { t: t + dt, type: 'triangle', f0: f, f1: f * 0.94, dur: 0.1, vol: 0.4, attack: 0.008 });
+      tone(a, { t: t + dt, type: 'sine', f0: f / 2, dur: 0.1, vol: 0.3, attack: 0.008 });
+    }
+  },
+
   // Spin mode, turning a piece: a quick swish and a click as it snaps round.
   turn(a, t) {
     noise(a, { t, dur: 0.1, vol: 0.14, filter: 'bandpass', f0: 1400, f1: 5000, q: 2.2, attack: 0.02 });

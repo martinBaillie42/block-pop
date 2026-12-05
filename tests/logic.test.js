@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SIZE, SHAPES, MODES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
-  dealTray, newGame, playMove, trayFits, isValidState, repairState,
-  ROTATE_CW, orientations, familyOf, pieceFits, rotatePiece, canRotate, modeOf, trayRoom,
+  dealTray, newGame, playMove, trayFits, trayStatus, isValidState, repairState,
+  ROTATE_CW, orientations, familyOf, turnable, pieceFits, rotatePiece, canRotate, modeOf, trayRoom,
   countOrders, orderRampChance,
 } from '../js/logic.js';
 
@@ -301,9 +301,40 @@ test('only Spin games can turn pieces', () => {
   assert.equal(rotatePiece(spin, 0).id, 'l4e');
   assert.deepEqual(spin.tray[0], { shape: 'l4e', color: 2 });
   assert.equal(rotatePiece(spin, 1), null); // empty slot
-  assert.equal(rotatePiece(spin, 2).id, 'sq2'); // turns, looks the same
+  assert.equal(rotatePiece(spin, 2), null); // a square looks the same turned
+  assert.deepEqual(spin.tray[2], { shape: 'sq2', color: 3 });
   spin.gameOver = true;
   assert.equal(rotatePiece(spin, 0), null);
+});
+
+test('only squares look the same turned', () => {
+  const still = Object.values(SHAPES).filter((s) => !turnable(s)).map((s) => s.id).sort();
+  assert.deepEqual(still, ['sq2', 'sq3']);
+  for (const s of Object.values(SHAPES)) assert.equal(turnable(s), ROTATE_CW[s.id] !== s.id, s.id);
+});
+
+test('trayStatus says which pieces fit as they are, which only turned, and which not at all', () => {
+  const board = boardWithUprightSlot(); // a bar of 4 only fits standing up; no square fits
+  const tray = [{ shape: 'bar4h', color: 1 }, null, { shape: 'sq2', color: 2 }];
+
+  const spin = newGame(rng(1), 0, 'spin');
+  spin.board = board.slice();
+  spin.tray = tray.map((t) => t && { ...t });
+  assert.deepEqual(trayStatus(spin), ['turn', null, 'stuck']);
+  rotatePiece(spin, 0); // now upright
+  assert.deepEqual(trayStatus(spin), ['fits', null, 'stuck']);
+
+  const classic = newGame(rng(1));
+  classic.board = board.slice();
+  classic.tray = tray.map((t) => t && { ...t });
+  assert.deepEqual(trayStatus(classic), ['stuck', null, 'stuck']); // Classic can't turn it
+  classic.tray[0].shape = 'bar4v';
+  assert.deepEqual(trayStatus(classic), ['fits', null, 'stuck']);
+
+  // A piece the tray shows as placeable is one the game says fits.
+  for (const state of [spin, classic]) {
+    trayStatus(state).forEach((st, i) => assert.equal(st === 'fits' || st === 'turn', trayFits(state)[i]));
+  }
 });
 
 test('in Spin a piece that only fits turned keeps the game going', () => {

@@ -249,6 +249,13 @@ async function main() {
       s.tray = [{ shape: 'c3a', color: 1 }, { shape: 'sq3', color: 2 }, { shape: 'sq3', color: 6 }];
       s.gameOver = false;
     });
+    // A piece that doesn't fit (shown grey) stays put when touched, and says so.
+    assert.deepEqual(await page.evaluate(() => window.blockPop.status), ['fits', 'stuck', 'stuck'], 'the tray knows which pieces fit');
+    await page.evaluate(() => { window.blockPop.sounds.length = 0; });
+    await touchDrag(1, 0, 0);
+    assert.deepEqual(await page.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'a piece that does not fit is not picked up');
+    await page.waitForTimeout(100);
+    await page.screenshot({ path: path.join(SHOTS, '5a-no-room.png') });
     await touchDrag(0, 0, 0);
     // Reload straight away, before the game-over card has appeared: it must
     // still show on the next launch rather than silently starting a new game.
@@ -549,9 +556,44 @@ async function main() {
     assert.ok([0, 1, 2, 3, 4, 5, 6, 7].every((r) => st.board[r * 8] === 0), 'column 0 filled and cleared');
     assert.equal(st.score, 4 + 20, 'scores as in Classic');
 
+    // A square looks the same turned, so a tap doesn't turn it: it shakes
+    // its head instead.
+    await p4.evaluate(() => { window.blockPop.sounds.length = 0; });
+    await touchTap(await slot4(2));
+    assert.equal((await trayShapes())[2], 'sq2', 'a square does not turn');
+    assert.deepEqual(await p4.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'a tapped square says no');
+
+    // A piece that doesn't fit as it is shows grey (with a turn arrow if it
+    // fits turned) and can't be picked up, but a tap still turns it.
+    await p4.waitForTimeout(900); // let the screen shake settle
+    await p4.evaluate(() => {
+      const s = window.blockPop.state;
+      s.board.fill(1);
+      for (let i = 0; i < 8; i++) s.board[i * 8 + i] = 0; // no line complete
+      for (let r = 0; r < 4; r++) s.board[r * 8] = 0; // room for an upright bar
+      s.tray = [{ shape: 'bar4h', color: 4 }, { shape: 'l4a', color: 1 }, { shape: 'sq2', color: 5 }];
+    });
+    assert.deepEqual(await p4.evaluate(() => window.blockPop.status), ['turn', 'stuck', 'stuck'], 'the tray knows which pieces fit');
+    await p4.evaluate(() => { window.blockPop.sounds.length = 0; });
+    const bar = await slot4(0);
+    await cdp4.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...bar, id: 1 }] });
+    for (let k = 1; k <= 6; k++) {
+      await cdp4.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: bar.x, y: bar.y - k * 15, id: 1 }] });
+    }
+    await p4.waitForTimeout(120);
+    await p4.screenshot({ path: path.join(SHOTS, '13-spin-wont-fit.png') });
+    await cdp4.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await p4.waitForTimeout(50);
+    assert.deepEqual(await trayShapes(), ['bar4h', 'l4a', 'sq2'], 'a piece that only fits turned is not picked up');
+    assert.deepEqual(await p4.evaluate(() => [...window.blockPop.sounds]), ['nope'], 'it says no instead');
+    assert.equal(await p4.evaluate(() => window.blockPop.press), null, 'and the finger lets go of it');
+    await touchTap(bar);
+    assert.deepEqual(await trayShapes(), ['bar4v', 'l4a', 'sq2'], 'a tap still turns it');
+    assert.deepEqual(await p4.evaluate(() => window.blockPop.status), ['fits', 'stuck', 'stuck'], 'standing up, it fits');
+
     // Back to Classic: its game is just as it was left, and a tap there
     // doesn't turn anything.
-    await p4.waitForTimeout(900); // let the screen shake settle
+    await p4.waitForTimeout(400);
     await p4.evaluate(() => document.querySelector('#modes [data-mode="classic"]').click());
     st = await state4();
     assert.equal(st.mode, 'classic', 'back in Classic');
