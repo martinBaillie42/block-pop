@@ -443,11 +443,23 @@ async function main() {
     // score, a tap on a tray piece turns it, and a drag places it as usual.
     const c4 = await browser.newContext({ ...iphone, hasTouch: true });
     await asInstalled(c4);
+    // A Spin game and best score saved before Spin's deals last got harder
+    // (v2 keys), seeded once before the app first loads.
+    await c4.addInitScript(() => {
+      try {
+        if (sessionStorage.getItem('test.seeded')) return;
+        sessionStorage.setItem('test.seeded', '1');
+        localStorage.setItem('blockpop.spin.best.v2', '999');
+        localStorage.setItem('blockpop.spin.game.v2', '{"score":999}');
+      } catch { /* a page without storage */ }
+    });
     const p4 = await c4.newPage();
     p4.on('pageerror', (e) => errors.push(String(e)));
     p4.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await p4.goto(URL);
     await p4.waitForFunction(() => window.blockPop && window.blockPop.layout);
+    assert.deepEqual(await p4.evaluate(() => [localStorage.getItem('blockpop.spin.best.v2'), localStorage.getItem('blockpop.spin.game.v2')]),
+      [null, null], 'Spin saves from the easier deals are wiped');
     await tapToPlay(p4);
     const cdp4 = await c4.newCDPSession(p4);
     const switchShows = () => p4.evaluate(() => [...document.querySelectorAll('#modes button')]
@@ -510,7 +522,7 @@ async function main() {
     await p4.waitForTimeout(80);
     await p4.screenshot({ path: path.join(SHOTS, '12-spin-turning.png') });
     assert.deepEqual(await trayShapes(), ['bar4v', 'l4a', 'sq2'], 'the bar stands up');
-    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.spin.game.v2'))).tray[0].shape, 'bar4v', 'turns are saved');
+    assert.equal(JSON.parse(await p4.evaluate(() => localStorage.getItem('blockpop.spin.game.v3'))).tray[0].shape, 'bar4v', 'turns are saved');
 
     // A drag places the turned piece, as in Classic: it fills column 0. The
     // piece only lifts once the finger moves, so hold still a moment before
@@ -560,7 +572,7 @@ async function main() {
     assert.equal(await p4.evaluate(() => window.blockPop.mode), 'spin', 'opens in the mode played last');
     assert.equal(await switchShows(), 'classic:false spin:true', 'and the switch shows it');
     assert.equal((await state4()).score, 24, 'Spin game restored');
-    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.spin.best.v2')), '24', 'Spin best score saved');
+    assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.spin.best.v3')), '24', 'Spin best score saved');
     assert.equal(await p4.evaluate(() => localStorage.getItem('blockpop.best')), '123456', 'Classic best score kept apart');
 
     // A game that has just ended shows its score before the mode can change.

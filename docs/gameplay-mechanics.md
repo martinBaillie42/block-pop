@@ -36,6 +36,7 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
   - The game ends when no piece in the tray fits any way round.
   - **Bigger pieces:** Spin deals big corners, 5-long bars, 3×3 squares and rectangles far more often than Classic. L, J, T, S and Z shapes come up a little less often, 4-long bars are rare, and 2×2 squares and small corners almost never come up.
   - **Harder sets:** every set of three can still all be placed (turning allowed), but Spin looks at up to four such sets and deals the one with the least room on the board.
+  - **Order matters more as a game goes on:** a set of three can be placed in up to 6 orders. From about move 30, more and more often, Spin deals a set where some of those orders don't work (on a crowded board, where such sets turn up): of up to four, the one that works in the fewest orders. From about move 90 it does this whenever it can. At least one order always works.
 - **Switching:** a **Classic | Spin** switch sits under the score. Each mode keeps its own game in progress and its own best score, so switching puts the current game away and picks up the other mode's game where it was left. The game opens in the mode played last.
 - **Adventure:** set puzzles with goals, such as clearing gems or revealing a picture. **Deferred until after Classic** (see `docs/decisions.md`).
 
@@ -44,4 +45,4 @@ How Block Pop plays: an ad-free block-placing puzzle game for the iPhone home sc
   - keeping the board open, especially the middle
   - avoiding single-cell gaps
   - setting up multi-line clears
-- Spin is dealt harder than Classic so that turning helps without making the game endless. A good player should last a bit longer in Spin than in Classic, but not forever. The settings are in `js/logic.js` (see "Spin mode: harder deals" in `docs/decisions.md`).
+- Spin is played by an adult (Classic by a child), so it is dealt harder than Classic, and it gets harder as a game goes on. It rewards thinking about which order to place the three pieces in. A player who places pieces well but doesn't plan the order can expect shorter games in Spin than in Classic. The settings are in `js/logic.js` (see "Spin mode: harder deals" and "Spin mode: trays where order matters" in `docs/decisions.md`).
