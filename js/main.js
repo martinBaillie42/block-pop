@@ -19,9 +19,11 @@ const shadesOf = (c) => ({
   edge: mix(c, '#000000', 0.62),
 });
 const SHADES = COLORS.map((c) => (c ? shadesOf(c) : null));
-// Grey, for a tray piece that can't go on the board as it is. It comes after
-// the colours, so pieces are never dealt in it.
-const GREY = SHADES.push(shadesOf('#8e9399')) - 1;
+// Soft pale blue, for a tray piece that can't go on the board as it is. It
+// sits with the blue background, so the piece looks set aside rather than
+// dead, and it's paler than the blue blocks so it isn't mistaken for one. It
+// comes after the colours, so pieces are never dealt in it.
+const RESTING = SHADES.push(shadesOf('#7a9be0')) - 1;
 const PANEL = '#123a8c';
 const PANEL_EDGE = '#0a2260';
 const EMPTY_CELL = '#1f4fae';
@@ -336,9 +338,9 @@ function drawTray(now) {
     const oy = y - (shape.height * cs) / 2;
     // New pieces spin in, alternating direction.
     const spin = (1 - raw) * (i % 2 ? 1 : -1) * 1.2;
-    // Grey: it can't go on the board as it is. In Spin it gets its colour
-    // back once it's turned a way that fits.
-    const color = status[i] === 'fits' ? item.color : GREY;
+    // Pale blue: it can't go on the board as it is. In Spin it gets its
+    // colour back once it's turned a way that fits.
+    const color = status[i] === 'fits' ? item.color : RESTING;
     drawShape(shape, color, ox, oy, cs, wobble.alpha, appear, spin + turn);
   });
 }
