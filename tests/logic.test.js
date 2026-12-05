@@ -4,6 +4,7 @@ import {
   SIZE, SHAPES, MODES, createBoard, canPlace, placeAndClear, scoreMove, canPlaceAll,
   dealTray, newGame, playMove, trayFits, isValidState, repairState,
   ROTATE_CW, orientations, familyOf, pieceFits, rotatePiece, canRotate, modeOf, trayRoom,
+  countOrders, orderRampChance,
 } from '../js/logic.js';
 
 // Small seeded RNG so tests are repeatable.
@@ -428,15 +429,116 @@ function playWell(seed, mode, cap) {
   return moves;
 }
 
-test('Spin games end for a player who turns pieces well, but last longer than Classic', () => {
+test('Spin games end for a player who turns pieces well, and the order ramp shortens them', () => {
   // With Classic's deals, turning made Spin almost endless: most of this
   // player's Spin games were still going at 1000 moves.
   const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const spin = seeds.map((seed) => playWell(seed, 'spin', 1000));
-  const classic = seeds.map((seed) => playWell(seed, 'classic', 1000));
+  const ramp = MODES.spin.orderRamp;
+  let noRamp;
+  try {
+    MODES.spin.orderRamp = null;
+    noRamp = seeds.map((seed) => playWell(seed, 'spin', 1000));
+  } finally {
+    MODES.spin.orderRamp = ramp;
+  }
   assert.ok(median(spin) < 400, `Spin game lengths ${spin}`);
-  assert.ok(median(spin) > median(classic), `Spin ${spin} vs Classic ${classic}`);
+  assert.ok(median(spin) < median(noRamp), `with the ramp ${spin} vs without ${noRamp}`);
+});
+
+// ---- Spin's order ramp: trays where the order matters ----
+
+// Row 0 is empty and the rest is full apart from scattered single holes, so
+// the only room for a bar is row 0 (see 'canPlaceAll finds an order that works').
+function boardWithOneOpenRow() {
+  const b = new Array(SIZE * SIZE).fill(1);
+  for (let c = 0; c < SIZE; c++) b[c] = 0;
+  b[1 * SIZE + 0] = 0;
+  b[1 * SIZE + 7] = 0;
+  for (let r = 2; r < SIZE; r++) b[r * SIZE + r - 1] = 0;
+  return b;
+}
+
+test('countOrders counts the orders a tray can all be placed in', () => {
+  // On an open board every order works.
+  assert.deepEqual(countOrders(createBoard(), [SHAPES.sq2, SHAPES.bar4h, SHAPES.c3a]), { works: 6, orders: 6 });
+  // Two of the same piece: swapping them is the same order.
+  assert.deepEqual(countOrders(createBoard(), [SHAPES.bar4h, SHAPES.sq2, SHAPES.bar4h]), { works: 3, orders: 3 });
+  // The 5-long bar only fits once two 4-long bars have filled and cleared row 0.
+  const b = boardWithOneOpenRow();
+  assert.deepEqual(countOrders(b, [SHAPES.bar5h, SHAPES.bar4h, SHAPES.bar4h]), { works: 1, orders: 3 });
+  // In Spin an upright bar is the same piece as one lying down.
+  assert.deepEqual(countOrders(b, [SHAPES.bar5v, SHAPES.bar4h, SHAPES.bar4v], { rotate: true }), { works: 1, orders: 3 });
+  assert.deepEqual(countOrders(b, [SHAPES.bar5v, SHAPES.bar4h, SHAPES.bar4v]), { works: 0, orders: 6 });
+  // Gives up when out of budget.
+  assert.equal(countOrders(b, [SHAPES.bar5h, SHAPES.bar4h, SHAPES.bar4h], { budget: { left: 1 } }), null);
+});
+
+test('the order ramp starts at tray 10 and covers every tray from tray 30, in Spin only', () => {
+  assert.equal(orderRampChance('classic', 50), 0);
+  assert.equal(orderRampChance('spin', 1), 0);
+  assert.equal(orderRampChance('spin', 10), 0);
+  assert.equal(orderRampChance('spin', 20), 0.5);
+  assert.equal(orderRampChance('spin', 30), 1);
+  assert.equal(orderRampChance('spin', 300), 1);
+});
+
+test('late Spin trays are more often ones where order matters, and still fair', () => {
+  const r = rng(21);
+  const tight = { 1: 0, 30: 0 };
+  for (let n = 0; n < 200; n++) {
+    const b = createBoard().map(() => (r() < 0.5 ? 1 : 0));
+    // no pre-filled complete lines
+    for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
+    for (const trays of [1, 30]) {
+      const shapes = dealTray(b, r, 'spin', trays).map((t) => SHAPES[t.shape]);
+      const { works, orders } = countOrders(b, shapes, { rotate: true });
+      assert.ok(works > 0, `tray ${trays}: ${shapes.map((s) => s.id)} can't all be placed`);
+      if (works < orders) tight[trays]++;
+    }
+  }
+  // Measured: about 1 tray in 20 early on, and about 1 in 3 from tray 30.
+  assert.ok(tight[30] > 3 * tight[1] && tight[30] > 40, `trays where order matters: ${tight[1]} early, ${tight[30]} late (of 200)`);
+});
+
+test('Spin dealing stays fast on crowded boards with the order ramp on', () => {
+  const r = rng(9);
+  let worst = 0;
+  for (let n = 0; n < 200; n++) {
+    const b = createBoard().map(() => (r() < 0.5 ? 1 : 0));
+    for (let i = 0; i < SIZE; i++) { b[i * SIZE + (i * 3) % SIZE] = 0; b[((i * 5) % SIZE) * SIZE + i] = 0; }
+    const t0 = performance.now();
+    dealTray(b, r, 'spin', 30);
+    worst = Math.max(worst, performance.now() - t0);
+  }
+  assert.ok(worst < 150, `slowest deal took ${worst.toFixed(1)}ms`);
+});
+
+test('a game counts its trays, and saved games are checked and kept counting', () => {
+  const state = newGame(rng(3), 0, 'spin');
+  assert.equal(state.trays, 1);
+  state.tray = [{ shape: 'sq2', color: 1 }, { shape: 'sq2', color: 2 }, { shape: 'bar4h', color: 3 }];
+  playMove(state, 0, 0, 0);
+  playMove(state, 1, 0, 2);
+  assert.equal(state.trays, 1);
+  const m = playMove(state, 2, 3, 0, rng(4));
+  assert.ok(m.dealt);
+  assert.equal(state.trays, 2);
+
+  assert.ok(isValidState({ ...state, trays: 7 }));
+  for (const bad of [0, -1, 1.5, '3', null]) assert.ok(!isValidState({ ...state, trays: bad }), String(bad));
+  const old = JSON.parse(JSON.stringify(state));
+  delete old.trays; // saved before trays were counted
+  assert.ok(isValidState(old));
+  old.tray = [{ shape: 'sq2', color: 1 }, null, null];
+  assert.ok(playMove(old, 0, 6, 6, rng(5)).dealt);
+  assert.equal(old.trays, 2);
+
+  const lost = { ...JSON.parse(JSON.stringify(state)), trays: 12, tray: [null, null, null] };
+  repairState(lost, rng(6));
+  assert.ok(lost.tray.every(Boolean));
+  assert.equal(lost.trays, 12); // the fresh tray replaces the lost one
 });
 
 test('random Spin games play to completion and stay consistent', () => {

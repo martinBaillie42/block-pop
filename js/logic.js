@@ -9,10 +9,13 @@ export const COLOR_COUNT = 7;
 // exactly as dealt. Spin: tapping a piece in the tray turns it a quarter turn.
 // Turning makes every piece easier to fit, so Spin deals more big pieces (the
 // `spin` weights below) and deals the hardest of up to `hardestOf` fair trays
-// (see "Spin mode: harder deals").
+// (see "Spin mode: harder deals"). Spin is played by an adult, so it also gets
+// harder as a game goes on: after tray `orderRamp.from` more and more trays are
+// ones where the order matters, and from tray `orderRamp.to` every tray is,
+// whenever one turns up (see "Spin mode: trays where order matters").
 export const MODES = {
-  classic: { rotate: false, hardestOf: 1 },
-  spin: { rotate: true, hardestOf: 4 },
+  classic: { rotate: false, hardestOf: 1, orderRamp: null },
+  spin: { rotate: true, hardestOf: 4, orderRamp: { from: 10, to: 30 } },
 };
 export const DEFAULT_MODE = 'classic';
 const MODE_NAMES = Object.keys(MODES);
@@ -250,6 +253,57 @@ export function canPlaceAll(board, shapes, { budget = { left: 4000 }, rotate = f
   return false;
 }
 
+// Whether `shapes` can all be placed in exactly the order given (line clears
+// included), turning them any way round if `rotate` is on. Spends `budget`
+// placements; if it runs out, the answer is null (not known).
+function orderWorks(board, shapes, rotate, budget) {
+  const [first, ...rest] = shapes;
+  for (const shape of rotate ? orientations(first) : [first]) {
+    for (let row = 0; row <= SIZE - shape.height; row++) {
+      for (let col = 0; col <= SIZE - shape.width; col++) {
+        if (!canPlace(board, shape, row, col)) continue;
+        if (rest.length === 0) return true;
+        if (--budget.left <= 0) return null;
+        const next = board.slice();
+        placeAndClear(next, shape, row, col);
+        const works = orderWorks(next, rest, rotate, budget);
+        if (works !== false) return works;
+      }
+    }
+  }
+  return false;
+}
+
+const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+// In how many of its different orders a tray of three can all be placed:
+// { works, orders }. Orders that only swap two of the same piece count once,
+// so `orders` is 6, 3 or 1. Answers null if `budget` runs out first.
+export function countOrders(board, shapes, { budget = { left: Infinity }, rotate = false } = {}) {
+  const seen = new Set();
+  let works = 0;
+  for (const order of ORDERS) {
+    const seq = order.map((i) => shapes[i]);
+    const key = seq.map((s) => (rotate ? familyOf(s) : s.id)).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const ok = orderWorks(board, seq, rotate, budget);
+    if (ok === null) return null;
+    if (ok) works++;
+  }
+  return { works, orders: seen.size };
+}
+
+// The chance that tray number `trays` of a game (the first tray is 1) is
+// picked from trays where the order matters. 0 in Classic. In Spin, 0 up to
+// tray `from`, rising steadily to 1 at tray `to`.
+export function orderRampChance(mode, trays) {
+  const ramp = MODES[mode].orderRamp;
+  if (!ramp || trays <= ramp.from) return 0;
+  if (trays >= ramp.to) return 1;
+  return (trays - ramp.from) / (ramp.to - ramp.from);
+}
+
 const DEAL_BUDGET = 12000;
 const ATTEMPT_BUDGET = 3000;
 
@@ -259,21 +313,30 @@ const ATTEMPT_BUDGET = 3000;
 // piece is dealt the way round it was picked: turning it is up to the player.
 // Turning makes most sets easy, so Spin finds up to `hardestOf` sets that can
 // all be placed and deals the one with the least room (trayRoom).
-export function dealTray(board, rng = Math.random, mode = DEFAULT_MODE) {
+// `trays` is which tray of the game this is (the first is 1). As a Spin game
+// goes on, more and more trays (orderRampChance) are picked from sets where
+// the order matters: of up to `hardestOf` such sets, the one that works in the
+// fewest of its orders (then the least room). When the board is open every
+// order works, so this only changes trays once the board gets crowded.
+export function dealTray(board, rng = Math.random, mode = DEFAULT_MODE, trays = 1) {
   const { rotate, hardestOf } = MODES[mode];
   const color = () => 1 + Math.floor(rng() * COLOR_COUNT);
   const asTray = (shapes) => shapes.map((s) => ({ shape: s.id, color: color() }));
   // Three of the same piece is dull. In Spin, an L three ways round is still
   // three Ls.
   const same = rotate ? (a, b) => familyOf(a) === familyOf(b) : (a, b) => a.id === b.id;
+  const chance = orderRampChance(mode, trays);
+  const wantTight = chance > 0 && rng() < chance;
 
   // One shared search budget across all attempts keeps a single deal fast
   // (a few milliseconds) even on a crowded board.
   let remaining = DEAL_BUDGET;
   let found = 0;
-  let chosen = null;
+  let chosen = null; // the least room of the first `hardestOf` fair sets
   let chosenRoom = Infinity;
-  for (let attempt = 0; attempt < 40 && remaining > 0 && found < hardestOf; attempt++) {
+  let tightFound = 0;
+  let tightest = null; // { shapes, share, room } of fair sets where order matters
+  for (let attempt = 0; attempt < 40 && remaining > 0 && (wantTight ? tightFound : found) < hardestOf; attempt++) {
     const shapes = [pickShape(rng, mode), pickShape(rng, mode), pickShape(rng, mode)];
     if (same(shapes[0], shapes[1]) && same(shapes[1], shapes[2])) continue;
     // Cheap check first. canPlaceAll answers true when its budget runs out, so
@@ -284,13 +347,30 @@ export function dealTray(board, rng = Math.random, mode = DEFAULT_MODE) {
     const ok = canPlaceAll(board, shapes, { budget, rotate });
     remaining -= allowed - Math.max(0, budget.left);
     if (!ok) continue;
+    let share = 1; // the part of its orders that work
+    if (wantTight && remaining > 0) {
+      const countAllowed = Math.min(ATTEMPT_BUDGET, remaining);
+      const countBudget = { left: countAllowed };
+      const counted = countOrders(board, shapes, { budget: countBudget, rotate });
+      remaining -= countAllowed - Math.max(0, countBudget.left);
+      // No order works: canPlaceAll ran out of budget and guessed wrong.
+      if (counted?.works === 0) continue;
+      if (counted) share = counted.works / counted.orders;
+    }
     found++;
     const room = hardestOf > 1 ? trayRoom(board, shapes, rotate) : 0;
-    if (!chosen || room < chosenRoom) {
+    if (found <= hardestOf && (!chosen || room < chosenRoom)) {
       chosen = shapes;
       chosenRoom = room;
     }
+    if (share < 1) {
+      tightFound++;
+      if (!tightest || share < tightest.share || (share === tightest.share && room < tightest.room)) {
+        tightest = { shapes, share, room };
+      }
+    }
   }
+  if (tightest) return asTray(tightest.shapes);
   if (chosen) return asTray(chosen);
   // Very crowded board: deal shapes that at least fit on their own.
   const fitting = SHAPE_LIST.filter((s) => pieceFits(board, s, rotate));
@@ -303,7 +383,8 @@ export function newGame(rng = Math.random, best = 0, mode = DEFAULT_MODE) {
   return {
     mode,
     board,
-    tray: dealTray(board, rng, mode),
+    tray: dealTray(board, rng, mode, 1),
+    trays: 1, // trays dealt so far this game, the current one included
     score: 0,
     best,
     streak: 0,
@@ -357,7 +438,9 @@ export function playMove(state, trayIndex, row, col, rng = Math.random) {
 
   let dealt = false;
   if (state.tray.every((t) => t === null)) {
-    state.tray = dealTray(state.board, rng, modeOf(state));
+    // Games saved before trays were counted start counting from here.
+    state.trays = (state.trays ?? 1) + 1;
+    state.tray = dealTray(state.board, rng, modeOf(state), state.trays);
     dealt = true;
   }
   state.gameOver = !trayFits(state).some(Boolean);
@@ -392,7 +475,8 @@ export function isValidState(s) {
     isCount(s.streak) &&
     isCount(s.misses) &&
     (s.best === undefined || isCount(s.best)) &&
-    (s.startBest === undefined || isCount(s.startBest))
+    (s.startBest === undefined || isCount(s.startBest)) &&
+    (s.trays === undefined || (Number.isInteger(s.trays) && s.trays >= 1))
   );
 }
 
@@ -401,7 +485,8 @@ const isCount = (n) => Number.isFinite(n) && n >= 0;
 // Makes a loaded game safe to resume: refills an empty tray and works out
 // game over afresh, in case it was saved by an older version.
 export function repairState(s, rng = Math.random) {
-  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng, modeOf(s));
+  // A fresh tray replaces the one that was lost, so the tray count stays.
+  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng, modeOf(s), s.trays ?? 1);
   s.gameOver = !trayFits(s).some(Boolean);
   return s;
 }

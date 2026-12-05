@@ -60,7 +60,7 @@
 - **Why:** the game should only end because of the player's choices (placement order, leaving gaps), never because of an impossible deal. That feels fair to a child, and the player still has to find the order that works.
 - **Update (2026-11-28):** removed the single block and the 2- and 3-long bars (both orientations). Martin asked for this. A saved game whose tray holds a removed shape keeps its board and score and gets a fresh tray.
 - **Update (2026-11-28):** added a 3×2 rectangle (3 wide, 2 tall) and a 2×3 rectangle (2 wide, 3 tall), at Martin's request. Each comes up as often as the 3×3 square.
-- **Deferred:** a difficulty ramp (harder shapes as the score rises). Revisit after playtesting.
+- **Deferred:** a difficulty ramp (harder shapes as the score rises). Revisit after playtesting. (Spin got one on 2026-12-05: see **Spin mode: trays where order matters**. Classic still has none.)
 
 ## Visuals and feel
 - **Date:** 2026-11-28 (revised the same day: the first "candy" look was replaced, see below)
@@ -100,7 +100,7 @@
 ## Saving
 - **Date:** 2026-11-28
 - **Decision:** the game in progress and the best score are saved in the browser's `localStorage` after every move. Closing the app (or iOS closing it in the background) resumes the same game. A finished game stays saved until a new one starts, so the final score still shows if the app is closed right after the last move. A loaded game is checked first: an empty tray is refilled and game over is worked out again. The restart button asks before throwing away a game with points.
-- **Update (2026-12-04, Spin mode):** each mode saves its own game and best score. Classic keeps the original keys (`blockpop.game.v1` and `blockpop.best`), so games and best scores from before there were modes carry on; a saved game with no mode is a Classic game. Spin uses `blockpop.spin.game.v2` and `blockpop.spin.best.v2` (v1 keys until Spin's scores were reset on 2026-12-05), and `blockpop.mode` remembers the mode played last. Switching to a mode whose last game had ended starts a new game there, because that game's end was already shown.
+- **Update (2026-12-04, Spin mode):** each mode saves its own game and best score. Classic keeps the original keys (`blockpop.game.v1` and `blockpop.best`), so games and best scores from before there were modes carry on; a saved game with no mode is a Classic game. Spin uses `blockpop.spin.game.v3` and `blockpop.spin.best.v3` (v1 keys until Spin's scores were first reset on 2026-12-05, then v2 keys until the second reset later that day), and `blockpop.mode` remembers the mode played last. Switching to a mode whose last game had ended starts a new game there, because that game's end was already shown.
 
 ## Offline and updates
 - **Date:** 2026-11-28
@@ -150,7 +150,7 @@
   - Small pieces fit almost anywhere once they can turn, and turning helps most with big, awkward pieces. Dealing more big pieces makes Spin harder and keeps turning worth doing.
   - Bigger pieces alone weren't enough. On a crowded board the fair-deal check kept handing out whichever small pieces fit, so some games still ran very long. Dealing the set with the least room out of a few fair ones stops that, and still never deals a set that can't be placed.
   - Room is averaged over each piece's ways round. Adding up every way round instead made pieces that turn look roomy, and Spin almost stopped dealing L, J and T shapes and corners, which are the pieces turning is for.
-  - Aim: a player who turns well should still last a bit longer in Spin than in Classic, since turning is meant to help, but not forever. Computer players now last about 1.1 to 1.5 times as many moves in Spin as in Classic (1.3 on average). A child probably gains less from turning than a computer that tries every piece every way round in every spot, which is why the aim is a bit above Classic rather than equal to it.
+  - Aim: a player who turns well should still last a bit longer in Spin than in Classic, since turning is meant to help, but not forever. Computer players now last about 1.1 to 1.5 times as many moves in Spin as in Classic (1.3 on average). A child probably gains less from turning than a computer that tries every piece every way round in every spot, which is why the aim is a bit above Classic rather than equal to it. (Revised 2026-12-05: Spin is played by an adult, not a child. See **Spin mode: who plays it**.)
   - Classic is left alone: only Spin was too easy.
   - **Rejected:** a limit on turns (it would break "keep tapping until it looks right"), and dropping the fair-deal check in Spin (simulated: almost no effect, because turned pieces nearly always fit).
   - **Simulations** (moves until game over, 100 games each unless noted):
@@ -162,11 +162,50 @@
     | The unit tests' player (`playWell`) | 95 / 109 | still going after 1,000 moves in 8 of 12 games | 113 / 142 |
 
 - **Tuning:** the `spin` weights on each shape and `hardestOf` in `MODES`, at the top of `js/logic.js`. A bigger `hardestOf` makes Spin harder. With the same weights, finding 3 sets instead of 4 made Spin games about a third longer.
-- **Still deferred:** a difficulty ramp (harder deals as the score rises; see **Piece dealing**).
-- **Spin scores reset:** Martin asked for the Spin best score to be reset, since it was set with the easier deals. Spin now saves under new keys (`blockpop.spin.game.v2` and `blockpop.spin.best.v2`) and the old ones are deleted, so the Spin game in progress starts afresh too (its score came from the easier deals as well). Classic's game and best score are untouched.
+- **Still deferred:** a difficulty ramp (harder deals as the score rises; see **Piece dealing**). (Done for Spin later that day: see **Spin mode: trays where order matters**.)
+- **Spin scores reset:** Martin asked for the Spin best score to be reset, since it was set with the easier deals. Spin now saves under new keys (`blockpop.spin.game.v2` and `blockpop.spin.best.v2`) and the old ones are deleted, so the Spin game in progress starts afresh too (its score came from the easier deals as well). Classic's game and best score are untouched. (Reset again later that day, with v3 keys: see **Spin mode: trays where order matters**.)
+
+## Spin mode: who plays it
+- **Date:** 2026-12-05
+- **Decision:** Spin is for Martin's wife, an adult. Classic is still for his daughter. Spin's difficulty is tuned for an adult; Classic's stays tuned for a child.
+- **Why:** Martin said Spin is for his wife to play. The aim in **Spin mode: harder deals** (a player who turns well should last only a bit longer in Spin than in Classic) assumed a child plays Spin. An adult is likely to think further ahead, for example about which order to place the three pieces in, so Spin can be harder than that aim.
+- The first change made for this: **Spin mode: trays where order matters**.
+
+## Spin mode: trays where order matters
+- **Date:** 2026-12-05
+- **Decision:** as a Spin game goes on, more and more trays are ones where the order the pieces are placed in matters. Classic deals exactly as before.
+  - A tray of three can be placed in up to 6 orders (fewer when two pieces are the same, since swapping them changes nothing). Spin counts the trays dealt in each game. Up to tray 10 (about move 30) it deals as before. After that, a growing share of trays (half at tray 20, all from tray 30, about move 90) are picked from fair sets where at least one order doesn't work: of up to four such sets, the one that works in the fewest orders, then the one with the least room. If none turns up among the sets it tries (at most 40), it deals as before.
+  - Every tray can still all be placed in at least one order, so a game still only ends through the player's choices.
+  - On an open board every order works, so these trays only come once the board gets crowded. Even with the ramp covering every tray, about 1 late tray in 6 turned out to be one where order matters (1 in 30 before).
+  - The game in progress keeps its tray count (`trays` in the saved game). A game saved before trays were counted starts counting from there.
+  - **Spin scores reset again:** Spin now saves under `blockpop.spin.game.v3` and `blockpop.spin.best.v3`, and the v2 keys are deleted: a best score from the easier deals would be very hard to beat. Classic's game and best score are untouched.
+- **Why:**
+  - Spin is played by an adult (see **Spin mode: who plays it**), who will think about the order to place the pieces in. These trays punish getting that order wrong, which is the mistake a good player still makes.
+  - Martin suggested two ideas: trays that can only be placed in one order, coming more and more often once the board gets full; and trays that can be placed in fewer and fewer orders as the game goes on. Simulated, each had a problem on its own, and putting them together fixes both:
+    - One order only: such trays are rare. Even on a crowded board, one turned up only about 1 time in 20 that the dealer looked for one, so the effect was smaller: the best-single-move player's median game went from 119 to 89 moves, against 73 with both ideas together.
+    - Fewer and fewer orders: the dealer can't choose how many orders a tray works in, only take what turns up. So whatever the target, after tray 10 it dealt a tray where order matters whenever it found one: the game went from easy to fully hard at once instead of building up (that player's median game: 59 moves).
+    - Together: "more and more often" from the first idea builds the difficulty up steadily, and "fewer orders" from the second picks, of the sets where order matters, the one that works in the fewest orders.
+  - **Rejected:**
+    - Other ways to get harder as the game goes on: picking from more fair sets, dealing more big pieces, or picking the set with the smallest share of first moves after which the other two pieces can still be placed. None was stronger. The last matched this ramp but made a typical deal about ten times slower; the others did less.
+    - Dropping the "can all be placed" check late in a game. It would add losses that aren't the player's fault, and it did little: even with a quarter of late trays unchecked, only 8 of 2,530 couldn't be placed by a strong player.
+  - **Simulations** (moves until game over, median of 200–300 games, 40 for the last row; "1,000+" means most games were still going when stopped at 1,000 moves):
+
+    | Computer player | Spin before | Spin now |
+    |---|---|---|
+    | Best single move (the unit tests' `playWell`) | 122 | 71 |
+    | Glances ahead: after each move, each other piece still fits somewhere | 197 | 80 |
+    | Plans the whole tray, but slips on 1 move in 7 | 542 | 209 |
+    | Plans the whole tray, but slips on 1 move in 20 | 1,000+ | 476 |
+    | Plans the whole tray and never slips | 1,000+ | 1,000+ |
+
+    The better the player, the more the ramp cuts their game, unless they never slip. The best-single-move player's median Classic game is 92 moves, so for that player Spin is now shorter than Classic. That's fine: Spin is for an adult, who will plan more than that player does.
+  - A computer player that plans every tray and never slips still goes on and on (39 of 40 games were still going at 1,000 moves). None of the fair ways of dealing that were tried could stop it.
+  - Deals stay quick: about 0.1 ms each typically, and at most about 30 ms in simulated games.
+- **Tuning:** `orderRamp` in `MODES`, at the top of `js/logic.js`. `from` is the tray after which the ramp starts and `to` the tray from which it covers every tray. A smaller `to` makes Spin harder sooner: simulated, reaching every tray by tray 60 instead of 30 left the best-single-move player's median game at 89 moves instead of 73.
 
 ## Testing
 - **Date:** 2026-11-28
 - **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start, the update banner and sound (the right sounds play, mute works and is saved, and every sound renders audibly without clipping). Most checks run as the home-screen app (the test fakes `navigator.standalone`); the iPhone SE check runs as a Safari tab and checks the "Add to Home Screen" tip shows, stays clear of the pieces and stays hidden once closed. An Android (Pixel 7) check runs as a Chrome tab, stands in for Chrome's install prompt, and checks the menu steps, the Install button, saying no, and installing. Run both before pushing.
 - **Update (2026-12-04, Spin mode):** the unit tests check that every shape turns into another dealt shape, that four turns come back round and nothing is ever flipped, that only Spin allows turning, that Spin deals fair trays quickly, and they play random Spin games to the end. The browser test plays Spin on its own as the home-screen app: new players start in Classic, switching keeps the Classic game, taps turn pieces (small wobbles included), a turned piece can be dragged in to clear a line, a tap doesn't turn pieces in Classic, the Spin game, the mode played last and both best scores survive a reload, and the switch does nothing just after a game ends. It also checks that the space for "Tap anywhere to play" is kept on the iPhone SE.
 - **Update (2026-12-05, Spin's harder deals):** the unit tests check that Spin deals bigger pieces than Classic and that a tray's room is counted correctly. A simple computer player (`playWell`) plays 10 games of each mode: Spin's median game must be under 400 moves (with the old deals most were still going at 1,000) and longer than Classic's.
+- **Update (2026-12-05, Spin's order ramp):** the unit tests check that orders are counted correctly (two of the same piece count once, turned pieces count as the same piece), that the ramp starts at tray 10 and covers every tray from tray 30 in Spin only, that late Spin trays on crowded boards are far more often ones where order matters and can still all be placed, that dealing stays fast with the ramp on, and that games count their trays (saved games included). `playWell`'s Spin games must now be shorter with the ramp than without it, instead of longer than Classic. The browser test checks that Spin's saves from before the reset are deleted.
