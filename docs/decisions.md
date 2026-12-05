@@ -71,7 +71,7 @@
   - Placing a piece slams it down (it lands slightly oversized and snaps to size). New trays spin in.
   - **Line clears go big:** the screen (board, tray and score bar) **shakes**, harder for more lines and hardest for an all clear; laser beams shoot along each cleared line across the whole screen; the screen flashes white; square shockwaves spin out from the piece; every cleared block swells, flashes white and is blasted off the board, tumbling under gravity, in a ripple outwards from the piece; confetti flies everywhere; the score jumps. A word slams in for every clear ("POP!", "BAM!", "WOW!", "BOOM!" for one line; "GREAT!", "AMAZING!", "INCREDIBLE!", "UNREAL!" for more; "ALL CLEAR!"), plus "COMBO xN" on a streak.
   - If the phone has **Reduce Motion** on, there's no shake, flying blocks, confetti, or shockwaves; blocks simply fade out with a short flash.
-  - A piece in the tray that can't go on the board the way it faces turns grey and can't be picked up: trying to pick it up just makes it shake, with a soft "uh-uh". In Spin that includes a piece that would fit turned, which gets its colour back once it's turned a way that fits. (Revised 2026-12-05: such pieces used to be faded, which was hard to spot. See **Clearer pieces that won't fit, and squares don't turn**.)
+  - A piece in the tray that can't go on the board the way it faces turns pale blue and can't be picked up: trying to pick it up just makes it shake, with a soft "uh-uh". In Spin that includes a piece that would fit turned, which gets its colour back once it's turned a way that fits. (Revised 2026-12-05: such pieces used to be faded, which was hard to spot, then grey, which looked dead. See **Clearer pieces that won't fit, and squares don't turn** and **Pale blue, not grey, for pieces that won't fit**.)
   - Sound effects: see **Sound** below. iPhone Safari has no vibration API, so no haptics.
 - **Why:** Martin asked for a more dynamic design, more primary colours, no rounded corners, a screen shake on line clears and a much more over-the-top clear animation. Big flat blocks with strong outlines are still easy for a child to see and grab, and the ghost and line flicker make it clear what will happen before letting go.
 
@@ -124,7 +124,7 @@
 - **Decision:** a second mode, **Spin**, where pieces can be turned. Classic plays exactly as before.
   - **Tap to turn:** tapping a piece in the tray turns it a quarter turn clockwise. It swings round with a swish-and-click sound, and four taps bring it back round. Dragging places it, as in Classic. In Spin a piece is picked up once the finger moves 10px, not as soon as it's touched, so a slightly wobbly tap still turns the piece instead of lifting it. A touched piece shrinks a little, like a button. (Revised 2026-12-05: the 2×2 and 3×3 squares look the same turned, so they no longer turn; a tap makes them shake instead. See **Clearer pieces that won't fit, and squares don't turn**.)
   - **Turning, not flipping:** an L never becomes a J, and an S never becomes a Z. Turned, the 32 shapes make 12 different pieces.
-  - **Hints:** a piece that doesn't fit the way it faces is grey, as in Classic, whether or not it would fit turned. It gets its colour back once it's turned a way that fits. The game ends only when nothing in the tray fits any way round. (Revised 2026-12-05: at first a piece that only fitted once turned was half faded, and one that couldn't fit any way round was faded. See **Clearer pieces that won't fit, and squares don't turn**.)
+  - **Hints:** a piece that doesn't fit the way it faces is pale blue, as in Classic, whether or not it would fit turned. It gets its colour back once it's turned a way that fits. The game ends only when nothing in the tray fits any way round. (Revised 2026-12-05: at first a piece that only fitted once turned was half faded, and one that couldn't fit any way round was faded. See **Clearer pieces that won't fit, and squares don't turn**.)
   - **Fair deals:** the same rule as Classic, except that the check that all three pieces can be placed in some order lets them be turned. Pieces arrive the way round they were picked; turning them is up to the player. Three of the same piece is rerolled, and a piece turned counts as the same piece. (Revised 2026-12-05: Spin was too easy, so it now deals bigger pieces and the hardest of a few fair sets. See **Spin mode: harder deals**.)
   - **Switch:** a **Classic | Spin** switch sits in a row of its own under the score, with the chosen mode in yellow. Switching to Spin slams "SPIN!" onto the board with "TAP A PIECE TO SPIN IT" under it; switching back shows "CLASSIC!". The game opens in the mode played last.
   - **Separate games and best scores:** each mode keeps its own game in progress and its own best score (see **Saving**). Switching puts the current game away and picks up the other mode's game where it was left.
@@ -135,7 +135,7 @@
   - "Spin" is one short word a child can read, and it says what's different.
   - A tap is the simplest touch there is. Turn buttons on each piece would be small targets and would crowd the tray. Turning one way only means there's no direction to choose: keep tapping until it looks right.
   - Turning makes the game easier, so Spin scores would beat Classic best scores unfairly. Separate best scores keep both worth chasing, and separate saved games mean trying the other mode never costs a game in progress.
-  - Grey shows at a glance which pieces can't go the way they face, without giving away where anything goes, and a grey piece gets its colour back once it's turned a way that fits. (At first, a piece that only fitted once turned was half faded instead. See **Clearer pieces that won't fit, and squares don't turn**.)
+  - Pale blue (grey at first) shows at a glance which pieces can't go the way they face, without giving away where anything goes, and such a piece gets its colour back once it's turned a way that fits. (At first, a piece that only fitted once turned was half faded instead. See **Clearer pieces that won't fit, and squares don't turn**.)
   - The fair-deal check allows turns because the player can turn: a tray that only works with a piece turned is still fair in Spin, and it gives turning something to do.
   - The switch is always on screen and one tap away, with no menu to find.
 
@@ -216,7 +216,16 @@
   - As Martin pointed out, turning a square made no sense: it swung round with the swish-and-click sound and ended up looking exactly the same. The shake shows the tap was felt, but there's nothing to turn.
   - Only the squares look the same after a quarter turn. Bars, rectangles and S and Z shapes look the same after a half turn, but a quarter turn changes them, so they still turn.
   - **Tried and removed:** a white turn arrow on a Spin piece that would fit once turned, and words popping up over a grey piece when it was touched ("NO ROOM!", or "TAP TO SPIN" for a Spin piece that would fit once turned). Martin asked for them to be removed.
-- **Tuning:** the grey (`GREY`) and the shake (`NUDGE_MS`) are in `js/main.js`; the "uh-uh" is `nope` in `js/sound.js`.
+- **Tuning:** the colour (`RESTING`, grey until replaced by pale blue the same day) and the shake (`NUDGE_MS`) are in `js/main.js`; the "uh-uh" is `nope` in `js/sound.js`.
+
+## Pale blue, not grey, for pieces that won't fit
+- **Date:** 2026-12-05
+- **Decision:** a piece in the tray that can't go on the board the way it faces is drawn in a soft pale blue (`#7a9be0`, with the same bevel as the coloured blocks) instead of grey. Nothing else changes: it still can't be picked up, still shakes, and in Spin still gets its colour back once it's turned a way that fits.
+- **Why:**
+  - Martin found the grey made those pieces look dead. A blue that goes with the background makes them look set aside for now instead.
+  - It's paler and softer than the blue blocks (`#1f6bff`), so it isn't mistaken for a blue piece that fits, even side by side.
+  - **Also tried:** each piece in a darker, duller shade of its own colour. It kept the piece's identity, but the shades came out muddy (yellow went olive, orange went brown) and looked more lifeless than grey. Blending each colour towards the background blue was worse: red turned purple, so it looked like a different piece.
+- **Tuning:** `RESTING` in `js/main.js`.
 
 ## Testing
 - **Date:** 2026-11-28
