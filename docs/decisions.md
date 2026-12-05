@@ -54,7 +54,7 @@
 - **Date:** 2026-11-28
 - **Decision:**
   - 32 shapes (each way round is its own shape: Classic has no rotation, and turning a piece in Spin swaps it for another of these shapes): bars of 4 and 5, 2×2 and 3×3 squares, 3×2 and 2×3 rectangles, small and large corners, L, T and S/Z shapes.
-  - Each shape has a weight; small and simple shapes (2×2, 4-long bars) come up more often than 3×3 squares, 5-long bars and awkward shapes.
+  - Each shape has a weight; small and simple shapes (2×2, 4-long bars) come up more often than 3×3 squares, 5-long bars and awkward shapes. Spin has its own weights, which favour the big pieces (see **Spin mode: harder deals**).
   - **Fair deals:** a new tray of three is only dealt if all three pieces can be placed on the current board in *some* order (line clears included). Up to 40 random trays are tried; if none works (very crowded board), each piece is at least one that fits somewhere on its own. A tray of three identical shapes is rerolled.
   - Each piece gets a random colour from seven. Colour is only decoration.
 - **Why:** the game should only end because of the player's choices (placement order, leaving gaps), never because of an impossible deal. That feels fair to a child, and the player still has to find the order that works.
@@ -125,7 +125,7 @@
   - **Tap to turn:** tapping a piece in the tray turns it a quarter turn clockwise. It swings round with a swish-and-click sound, and four taps bring it back round. Dragging places it, as in Classic. In Spin a piece is picked up once the finger moves 10px, not as soon as it's touched, so a slightly wobbly tap still turns the piece instead of lifting it. A touched piece shrinks a little, like a button.
   - **Turning, not flipping:** an L never becomes a J, and an S never becomes a Z. Turned, the 32 shapes make 12 different pieces.
   - **Hints:** a piece that only fits once turned is half faded. One that can't fit any way round is faded, as in Classic. The game ends only when nothing in the tray fits any way round.
-  - **Fair deals:** the same rule as Classic, except that the check that all three pieces can be placed in some order lets them be turned. Pieces arrive the way round they were picked; turning them is up to the player. Three of the same piece is rerolled, and a piece turned counts as the same piece.
+  - **Fair deals:** the same rule as Classic, except that the check that all three pieces can be placed in some order lets them be turned. Pieces arrive the way round they were picked; turning them is up to the player. Three of the same piece is rerolled, and a piece turned counts as the same piece. (Revised 2026-12-05: Spin was too easy, so it now deals bigger pieces and the hardest of a few fair sets. See **Spin mode: harder deals**.)
   - **Switch:** a **Classic | Spin** switch sits in a row of its own under the score, with the chosen mode in yellow. Switching to Spin slams "SPIN!" onto the board with "TAP A PIECE TO SPIN IT" under it; switching back shows "CLASSIC!". The game opens in the mode played last.
   - **Separate games and best scores:** each mode keeps its own game in progress and its own best score (see **Saving**). Switching puts the current game away and picks up the other mode's game where it was left.
   - The switch does nothing between a game's last move and the "No more room!" box (about a second), so that game's final score is always shown. The box then covers the switch until a new game starts.
@@ -139,7 +139,33 @@
   - The fair-deal check allows turns because the player can turn: a tray that only works with a piece turned is still fair in Spin, and it gives turning something to do.
   - The switch is always on screen and one tap away, with no menu to find.
 
+## Spin mode: harder deals
+- **Date:** 2026-12-05
+- **Decision:** Spin deals harder trays than Classic. Classic deals exactly as before.
+  - **Bigger pieces:** each shape has a second weight for Spin (`spin`, next to Classic's `w` in `js/logic.js`). Compared with Classic, the Spin weights favour big corners, 5-long bars, 3×3 squares and rectangles most, give L, J, T, S and Z shapes a little more weight, and give 2×2 squares, small corners and 4-long bars much less.
+  - **Harder sets:** Spin still only deals three pieces that can all be placed in some order (turning allowed). Instead of the first such set it finds, it finds up to **four** and deals the one with the **least room**. A piece's room is the number of spots on the board where it fits, averaged over its ways round; a set's room is its three pieces' room added up.
+  - In play this works out at about 5.4 blocks a piece in Spin, against 4.3 in Classic. About a fifth of Spin's pieces are big corners and another fifth are 5-long bars. L, J, T, S and Z shapes come up a little less often than in Classic (the harder sets favour big pieces), and 2×2 squares and small corners almost never come up (fewer than 1 piece in 100).
+- **Why:**
+  - Martin found Spin too easy. Turning lets most pieces fit somewhere, and with Classic's deals Spin was close to endless: in simulations, computer players were still going after 1,000 moves in two thirds to three quarters of Spin games. Their typical Classic game lasts 65–95 moves.
+  - Small pieces fit almost anywhere once they can turn, and turning helps most with big, awkward pieces. Dealing more big pieces makes Spin harder and keeps turning worth doing.
+  - Bigger pieces alone weren't enough. On a crowded board the fair-deal check kept handing out whichever small pieces fit, so some games still ran very long. Dealing the set with the least room out of a few fair ones stops that, and still never deals a set that can't be placed.
+  - Room is averaged over each piece's ways round. Adding up every way round instead made pieces that turn look roomy, and Spin almost stopped dealing L, J and T shapes and corners, which are the pieces turning is for.
+  - Aim: a player who turns well should still last a bit longer in Spin than in Classic, since turning is meant to help, but not forever. Computer players now last about 1.1 to 1.5 times as many moves in Spin as in Classic (1.3 on average). A child probably gains less from turning than a computer that tries every piece every way round in every spot, which is why the aim is a bit above Classic rather than equal to it.
+  - Classic is left alone: only Spin was too easy.
+  - **Rejected:** a limit on turns (it would break "keep tapping until it looks right"), and dropping the fair-deal check in Spin (simulated: almost no effect, because turned pieces nearly always fit).
+  - **Simulations** (moves until game over, 100 games each unless noted):
+
+    | Computer player | Classic (median / mean) | Spin before | Spin now (median / mean) |
+    |---|---|---|---|
+    | Careful: keeps the board open and avoids gaps | 65 / 90 | still going after 1,000 moves in 23 of 30 games | 107 / 135 |
+    | Tidy: clears lines and keeps edges neat | 83 / 111 | still going after 1,000 moves in 20 of 30 games | 98 / 126 |
+    | The unit tests' player (`playWell`) | 95 / 109 | still going after 1,000 moves in 8 of 12 games | 113 / 142 |
+
+- **Tuning:** the `spin` weights on each shape and `hardestOf` in `MODES`, at the top of `js/logic.js`. A bigger `hardestOf` makes Spin harder. With the same weights, finding 3 sets instead of 4 made Spin games about a third longer.
+- **Still deferred:** a difficulty ramp (harder deals as the score rises; see **Piece dealing**).
+
 ## Testing
 - **Date:** 2026-11-28
 - **Decision:** `npm test` runs unit tests of the game rules (Node's built-in test runner, no dependencies). `npm run test:e2e` plays the game in a headless browser at iPhone size with real touch drags and checks line clears, scoring, game over, saving, offline start, the update banner and sound (the right sounds play, mute works and is saved, and every sound renders audibly without clipping). Most checks run as the home-screen app (the test fakes `navigator.standalone`); the iPhone SE check runs as a Safari tab and checks the "Add to Home Screen" tip shows, stays clear of the pieces and stays hidden once closed. An Android (Pixel 7) check runs as a Chrome tab, stands in for Chrome's install prompt, and checks the menu steps, the Install button, saying no, and installing. Run both before pushing.
 - **Update (2026-12-04, Spin mode):** the unit tests check that every shape turns into another dealt shape, that four turns come back round and nothing is ever flipped, that only Spin allows turning, that Spin deals fair trays quickly, and they play random Spin games to the end. The browser test plays Spin on its own as the home-screen app: new players start in Classic, switching keeps the Classic game, taps turn pieces (small wobbles included), a turned piece can be dragged in to clear a line, a tap doesn't turn pieces in Classic, the Spin game, the mode played last and both best scores survive a reload, and the switch does nothing just after a game ends. It also checks that the space for "Tap anywhere to play" is kept on the iPhone SE.
+- **Update (2026-12-05, Spin's harder deals):** the unit tests check that Spin deals bigger pieces than Classic and that a tray's room is counted correctly. A simple computer player (`playWell`) plays 10 games of each mode: Spin's median game must be under 400 moves (with the old deals most were still going at 1,000) and longer than Classic's.

@@ -7,9 +7,12 @@ export const COLOR_COUNT = 7;
 
 // Game modes (see docs/decisions.md, "Spin mode"). Classic: pieces are placed
 // exactly as dealt. Spin: tapping a piece in the tray turns it a quarter turn.
+// Turning makes every piece easier to fit, so Spin deals more big pieces (the
+// `spin` weights below) and deals the hardest of up to `hardestOf` fair trays
+// (see "Spin mode: harder deals").
 export const MODES = {
-  classic: { rotate: false },
-  spin: { rotate: true },
+  classic: { rotate: false, hardestOf: 1 },
+  spin: { rotate: true, hardestOf: 4 },
 };
 export const DEFAULT_MODE = 'classic';
 const MODE_NAMES = Object.keys(MODES);
@@ -26,48 +29,49 @@ export const STREAK_GRACE = 3; // placements in a row without a clear before the
 
 // Shapes are drawn with '#' for a block. Each way round of a piece is its own
 // shape: Classic deals them as they are, and Spin turns one into another
-// (ROTATE_CW below). `w` is the relative chance of being dealt.
+// (ROTATE_CW below). `w` is the relative chance of being dealt in Classic, and
+// `spin` the chance in Spin, which favours the big pieces.
 const SHAPE_DEFS = [
   // bars (no single block or bars shorter than 4)
-  { id: 'bar4h', w: 2.5, rows: ['####'] },
-  { id: 'bar4v', w: 2.5, rows: ['#', '#', '#', '#'] },
-  { id: 'bar5h', w: 1.5, rows: ['#####'] },
-  { id: 'bar5v', w: 1.5, rows: ['#', '#', '#', '#', '#'] },
+  { id: 'bar4h', w: 2.5, spin: 1, rows: ['####'] },
+  { id: 'bar4v', w: 2.5, spin: 1, rows: ['#', '#', '#', '#'] },
+  { id: 'bar5h', w: 1.5, spin: 3, rows: ['#####'] },
+  { id: 'bar5v', w: 1.5, spin: 3, rows: ['#', '#', '#', '#', '#'] },
   // squares
-  { id: 'sq2', w: 4, rows: ['##', '##'] },
-  { id: 'sq3', w: 1.5, rows: ['###', '###', '###'] },
+  { id: 'sq2', w: 4, spin: 1, rows: ['##', '##'] },
+  { id: 'sq3', w: 1.5, spin: 4, rows: ['###', '###', '###'] },
   // rectangles (6 blocks)
-  { id: 'rect3x2', w: 1.5, rows: ['###', '###'] },
-  { id: 'rect2x3', w: 1.5, rows: ['##', '##', '##'] },
+  { id: 'rect3x2', w: 1.5, spin: 3, rows: ['###', '###'] },
+  { id: 'rect2x3', w: 1.5, spin: 3, rows: ['##', '##', '##'] },
   // small corners (3 blocks)
-  { id: 'c3a', w: 1.5, rows: ['##', '#.'] },
-  { id: 'c3b', w: 1.5, rows: ['##', '.#'] },
-  { id: 'c3c', w: 1.5, rows: ['#.', '##'] },
-  { id: 'c3d', w: 1.5, rows: ['.#', '##'] },
+  { id: 'c3a', w: 1.5, spin: 0.5, rows: ['##', '#.'] },
+  { id: 'c3b', w: 1.5, spin: 0.5, rows: ['##', '.#'] },
+  { id: 'c3c', w: 1.5, spin: 0.5, rows: ['#.', '##'] },
+  { id: 'c3d', w: 1.5, spin: 0.5, rows: ['.#', '##'] },
   // L shapes (4 blocks, all 8 orientations)
-  { id: 'l4a', w: 1, rows: ['#.', '#.', '##'] },
-  { id: 'l4b', w: 1, rows: ['.#', '.#', '##'] },
-  { id: 'l4c', w: 1, rows: ['##', '#.', '#.'] },
-  { id: 'l4d', w: 1, rows: ['##', '.#', '.#'] },
-  { id: 'l4e', w: 1, rows: ['###', '#..'] },
-  { id: 'l4f', w: 1, rows: ['###', '..#'] },
-  { id: 'l4g', w: 1, rows: ['#..', '###'] },
-  { id: 'l4h', w: 1, rows: ['..#', '###'] },
+  { id: 'l4a', w: 1, spin: 1.5, rows: ['#.', '#.', '##'] },
+  { id: 'l4b', w: 1, spin: 1.5, rows: ['.#', '.#', '##'] },
+  { id: 'l4c', w: 1, spin: 1.5, rows: ['##', '#.', '#.'] },
+  { id: 'l4d', w: 1, spin: 1.5, rows: ['##', '.#', '.#'] },
+  { id: 'l4e', w: 1, spin: 1.5, rows: ['###', '#..'] },
+  { id: 'l4f', w: 1, spin: 1.5, rows: ['###', '..#'] },
+  { id: 'l4g', w: 1, spin: 1.5, rows: ['#..', '###'] },
+  { id: 'l4h', w: 1, spin: 1.5, rows: ['..#', '###'] },
   // big corners (5 blocks)
-  { id: 'c5a', w: 1, rows: ['###', '#..', '#..'] },
-  { id: 'c5b', w: 1, rows: ['###', '..#', '..#'] },
-  { id: 'c5c', w: 1, rows: ['#..', '#..', '###'] },
-  { id: 'c5d', w: 1, rows: ['..#', '..#', '###'] },
+  { id: 'c5a', w: 1, spin: 1.75, rows: ['###', '#..', '#..'] },
+  { id: 'c5b', w: 1, spin: 1.75, rows: ['###', '..#', '..#'] },
+  { id: 'c5c', w: 1, spin: 1.75, rows: ['#..', '#..', '###'] },
+  { id: 'c5d', w: 1, spin: 1.75, rows: ['..#', '..#', '###'] },
   // T shapes
-  { id: 't4a', w: 1.25, rows: ['###', '.#.'] },
-  { id: 't4b', w: 1.25, rows: ['.#.', '###'] },
-  { id: 't4c', w: 1.25, rows: ['#.', '##', '#.'] },
-  { id: 't4d', w: 1.25, rows: ['.#', '##', '.#'] },
+  { id: 't4a', w: 1.25, spin: 1.5, rows: ['###', '.#.'] },
+  { id: 't4b', w: 1.25, spin: 1.5, rows: ['.#.', '###'] },
+  { id: 't4c', w: 1.25, spin: 1.5, rows: ['#.', '##', '#.'] },
+  { id: 't4d', w: 1.25, spin: 1.5, rows: ['.#', '##', '.#'] },
   // S / Z shapes
-  { id: 's4h', w: 1, rows: ['.##', '##.'] },
-  { id: 'z4h', w: 1, rows: ['##.', '.##'] },
-  { id: 's4v', w: 1, rows: ['#.', '##', '.#'] },
-  { id: 'z4v', w: 1, rows: ['.#', '##', '#.'] },
+  { id: 's4h', w: 1, spin: 1.5, rows: ['.##', '##.'] },
+  { id: 'z4h', w: 1, spin: 1.5, rows: ['##.', '.##'] },
+  { id: 's4v', w: 1, spin: 1.5, rows: ['#.', '##', '.#'] },
+  { id: 'z4v', w: 1, spin: 1.5, rows: ['.#', '##', '#.'] },
 ];
 
 function buildShape(def) {
@@ -77,12 +81,13 @@ function buildShape(def) {
       if (ch === '#') cells.push([r, c]);
     });
   });
-  return { id: def.id, weight: def.w, cells, height: def.rows.length, width: def.rows[0].length };
+  const weights = { classic: def.w, spin: def.spin };
+  return { id: def.id, weights, cells, height: def.rows.length, width: def.rows[0].length };
 }
 
 export const SHAPES = Object.fromEntries(SHAPE_DEFS.map((d) => [d.id, buildShape(d)]));
 const SHAPE_LIST = Object.values(SHAPES);
-const TOTAL_WEIGHT = SHAPE_LIST.reduce((sum, s) => sum + s.weight, 0);
+const TOTAL_WEIGHT = Object.fromEntries(MODE_NAMES.map((mode) => [mode, SHAPE_LIST.reduce((sum, s) => sum + s.weights[mode], 0)]));
 
 // Spin mode turns a shape a quarter turn clockwise: the block at (r, c) moves
 // to (c, height - 1 - r). Every way round of every piece is in SHAPES, so a
@@ -186,13 +191,34 @@ export function scoreMove(blocks, lines, streak, boardCleared) {
   return points;
 }
 
-function pickShape(rng) {
-  let roll = rng() * TOTAL_WEIGHT;
+function pickShape(rng, mode) {
+  let roll = rng() * TOTAL_WEIGHT[mode];
   for (const s of SHAPE_LIST) {
-    roll -= s.weight;
+    roll -= s.weights[mode];
     if (roll < 0) return s;
   }
   return SHAPE_LIST[SHAPE_LIST.length - 1];
+}
+
+// How much room a tray has on `board`: the number of spots each piece fits,
+// added up. With `rotate` on (Spin) a piece's spots are averaged over its ways
+// round, so a piece that turns still counts as hard when each way round fits
+// in few spots. Spin deals the tray with the least room out of a few fair ones.
+export function trayRoom(board, shapes, rotate = false) {
+  let room = 0;
+  for (const shape of shapes) {
+    const ways = rotate ? orientations(shape) : [shape];
+    let spots = 0;
+    for (const s of ways) {
+      for (let row = 0; row <= SIZE - s.height; row++) {
+        for (let col = 0; col <= SIZE - s.width; col++) {
+          if (canPlace(board, s, row, col)) spots++;
+        }
+      }
+    }
+    room += spots / ways.length;
+  }
+  return room;
 }
 
 // True if every shape in `shapes` can be placed, in some order, on `board`
@@ -227,11 +253,14 @@ export function canPlaceAll(board, shapes, { budget = { left: 4000 }, rotate = f
 const DEAL_BUDGET = 12000;
 const ATTEMPT_BUDGET = 3000;
 
-// Deals three shapes. Prefers a set that can all be placed (in some order) on
-// the current board, so a game only ends when the player boxes themselves in.
-// With `rotate` on (Spin mode) the pieces may be turned to fit, and a piece
-// is dealt the way round it was picked: turning it is up to the player.
-export function dealTray(board, rng = Math.random, rotate = false) {
+// Deals three shapes for a game in `mode`. Prefers a set that can all be
+// placed (in some order) on the current board, so a game only ends when the
+// player boxes themselves in. In Spin the pieces may be turned to fit, and a
+// piece is dealt the way round it was picked: turning it is up to the player.
+// Turning makes most sets easy, so Spin finds up to `hardestOf` sets that can
+// all be placed and deals the one with the least room (trayRoom).
+export function dealTray(board, rng = Math.random, mode = DEFAULT_MODE) {
+  const { rotate, hardestOf } = MODES[mode];
   const color = () => 1 + Math.floor(rng() * COLOR_COUNT);
   const asTray = (shapes) => shapes.map((s) => ({ shape: s.id, color: color() }));
   // Three of the same piece is dull. In Spin, an L three ways round is still
@@ -241,8 +270,11 @@ export function dealTray(board, rng = Math.random, rotate = false) {
   // One shared search budget across all attempts keeps a single deal fast
   // (a few milliseconds) even on a crowded board.
   let remaining = DEAL_BUDGET;
-  for (let attempt = 0; attempt < 40 && remaining > 0; attempt++) {
-    const shapes = [pickShape(rng), pickShape(rng), pickShape(rng)];
+  let found = 0;
+  let chosen = null;
+  let chosenRoom = Infinity;
+  for (let attempt = 0; attempt < 40 && remaining > 0 && found < hardestOf; attempt++) {
+    const shapes = [pickShape(rng, mode), pickShape(rng, mode), pickShape(rng, mode)];
     if (same(shapes[0], shapes[1]) && same(shapes[1], shapes[2])) continue;
     // Cheap check first. canPlaceAll answers true when its budget runs out, so
     // without this a piece that fits nowhere could slip into the tray.
@@ -251,8 +283,15 @@ export function dealTray(board, rng = Math.random, rotate = false) {
     const budget = { left: allowed };
     const ok = canPlaceAll(board, shapes, { budget, rotate });
     remaining -= allowed - Math.max(0, budget.left);
-    if (ok) return asTray(shapes);
+    if (!ok) continue;
+    found++;
+    const room = hardestOf > 1 ? trayRoom(board, shapes, rotate) : 0;
+    if (!chosen || room < chosenRoom) {
+      chosen = shapes;
+      chosenRoom = room;
+    }
   }
+  if (chosen) return asTray(chosen);
   // Very crowded board: deal shapes that at least fit on their own.
   const fitting = SHAPE_LIST.filter((s) => pieceFits(board, s, rotate));
   const pool = fitting.length ? fitting : SHAPE_LIST;
@@ -264,7 +303,7 @@ export function newGame(rng = Math.random, best = 0, mode = DEFAULT_MODE) {
   return {
     mode,
     board,
-    tray: dealTray(board, rng, MODES[mode].rotate),
+    tray: dealTray(board, rng, mode),
     score: 0,
     best,
     streak: 0,
@@ -318,7 +357,7 @@ export function playMove(state, trayIndex, row, col, rng = Math.random) {
 
   let dealt = false;
   if (state.tray.every((t) => t === null)) {
-    state.tray = dealTray(state.board, rng, canRotate(state));
+    state.tray = dealTray(state.board, rng, modeOf(state));
     dealt = true;
   }
   state.gameOver = !trayFits(state).some(Boolean);
@@ -362,7 +401,7 @@ const isCount = (n) => Number.isFinite(n) && n >= 0;
 // Makes a loaded game safe to resume: refills an empty tray and works out
 // game over afresh, in case it was saved by an older version.
 export function repairState(s, rng = Math.random) {
-  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng, canRotate(s));
+  if (s.tray.every((t) => t === null)) s.tray = dealTray(s.board, rng, modeOf(s));
   s.gameOver = !trayFits(s).some(Boolean);
   return s;
 }
